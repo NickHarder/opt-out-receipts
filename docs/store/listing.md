@@ -1,0 +1,84 @@
+# Opt-Out Receipts: Chrome Web Store listing
+
+## Name
+
+Opt-Out Receipts
+
+## Summary (112 characters; the manifest's description)
+
+Tells every site not to sell or share your data, checks which ones listened, and keeps receipts for a complaint.
+
+## Description
+
+Tells every site you visit not to sell or share your data, checks whether each one recorded that, and keeps a receipt when it didn't.
+
+- Sends Global Privacy Control, the opt-out signal that California, Colorado, Connecticut and about a dozen other states say sites must honor. If Chrome already sends it for you, Opt-Out Receipts notices and only checks.
+- A few seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust and Cookiebot) and shows ✓ or ✕ on the toolbar button.
+- Keeps a receipt for each site that didn't record your opt-out: the date, the site and its record, exactly as read.
+- Drafts a short, factual complaint to your state's privacy regulator from your receipts. You read it, change it if you like, and send it yourself on the regulator's site.
+- Pause it on any site in a click.
+
+It reports what each site's own record says. It never says a site broke the law, and a choice you made in a site's own banner is never counted against the site. A site can record your opt-out and still track you; Opt-Out Receipts can't see that.
+
+No account, no server, no analytics. Nothing about you leaves your browser.
+
+## Category
+
+Privacy & Security.
+
+## Single purpose
+
+Sends the Global Privacy Control opt-out signal to websites and shows whether each site's own
+consent record honored it, keeping receipts the person can use in a complaint.
+
+## Permission justifications
+
+- **Host access to all sites** and **declarativeNetRequest**: to add the `Sec-GPC: 1` header to
+  every request, which is how the signal reaches each site. The signal has to reach every site to
+  work.
+- **scripting**: to register the scripts that set `navigator.globalPrivacyControl` (the signal's
+  script form) and read each site's consent record in the page, on every site but the ones the
+  person paused.
+- **storage**: keeps the settings and, for sites that have a consent record, the verdict and the
+  receipts, in local storage on the device; and the current tab's check in session memory.
+
+## Remote code
+
+No. Every script and rule is in the package.
+
+## Data usage (privacy practices tab)
+
+- Does not collect any of the listed data types. Each site's consent record is read in the page
+  and kept, with the site's name and the date, only in the extension's local storage on the
+  device; it is never synced or transmitted. Sites without a consent record are never written
+  down.
+- Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
+  purpose; not used for creditworthiness or lending.
+
+## Privacy policy URL
+
+https://nickharder.github.io/plot-armor-site/opt-out-receipts/privacy.html (a copy of
+`src/privacy.html`, with an "Opt-Out Receipts" section on `support.html`).
+
+## Images and video
+
+Made from the built extension on made-up shops (`store/demo-shop.html`), in the family's frames
+(`tools/store-frames.ts`), by `node tools/make-store-images.ts` and `node tools/make-promo-videos.ts`
+after `npm run build`. The closing line is "Nothing about you leaves your browser." rather than the
+family's "Nothing leaves your browser.", since the extension sends a signal.
+
+| File | What it shows |
+|---|---|
+| `store/images/screenshot-1-effect.png` | "See which sites ignore your opt-out." The popup over a made-up shop that didn't record it. |
+| `store/images/screenshot-2-before-after.png` | "One signal to every site, checked." The popup on a shop that listened and one that didn't. |
+| `store/images/screenshot-3-receipts.png` | "A receipt for every site that didn't listen." The receipts page with the evidence open. |
+| `store/images/screenshot-4-control.png` | "Send them to your state's regulator." The complaint draft. |
+| `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." The welcome page. |
+| `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in indigo. |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in indigo: icon, name, "An extension by Nick Harder" and the popup. |
+| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the popup, the family's blade cutting the privacy form in two as the receipt flies in ("Opt out. Get the receipt."), the complaint, the states, the end card. |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the cut, the end card. |
+| `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
+
+The verdicts, the receipt's record and the complaint in the pictures are what the extension itself
+found and wrote on the made-up shops. The captions are drafts for the owner's review.

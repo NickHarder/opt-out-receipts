@@ -199,6 +199,8 @@ export interface FamilyBrand {
   readonly tagline: string;
   /** One more short line for the end card (where it works), or null. */
   readonly detail: string | null;
+  /** The closing line, where the family's "Nothing leaves your browser." isn't exact. */
+  readonly closingLine?: string;
 }
 
 const FAMILY_LINE = familyLine;
@@ -381,7 +383,7 @@ export function endCardHtml(brand: FamilyBrand, upright = false): string {
     <img class="end-pop" id="end-icon" alt="" src="${brand.iconAddress}" style="width:${size(140)};height:${size(140)}">
     <div class="end-pop" id="end-name" style="font-size:${size(84)};font-weight:800;letter-spacing:-0.03em;line-height:1.05;color:${INK}">${brand.name}</div>
     <div class="end-pop" id="end-tagline" style="margin-top:${size(18)};font-size:${size(upright ? 44 : 40)};font-weight:700;letter-spacing:-0.01em;line-height:1.15;color:${INK}">${brand.tagline}</div>
-    <div class="end-pop" id="end-line" style="margin-top:${size(14)};font-size:${size(28)};font-weight:700;color:${brand.deepAccent}">${CLOSING_LINE}</div>
+    <div class="end-pop" id="end-line" style="margin-top:${size(14)};font-size:${size(28)};font-weight:700;color:${brand.deepAccent}">${brand.closingLine ?? CLOSING_LINE}</div>
     ${detailHtml}
     <div class="end-pop" id="end-cta" style="margin-top:${size(30)}"><span style="display:inline-block;background:${brand.deepAccent};color:#fff;border-radius:999px;padding:${size(14)} ${size(34)};font-size:${size(28)};font-weight:700">${CALL_TO_ACTION}</span></div>
     <div class="end-pop" id="end-family" style="margin-top:${size(26)};font-size:${size(19)};font-weight:600;color:${MUTED}">${familyEndorser} \u00b7 ${FAMILY_LINE}</div>
