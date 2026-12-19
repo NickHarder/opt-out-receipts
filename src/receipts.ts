@@ -13,7 +13,7 @@ import {
 import type { Verdict } from "./core/types.ts";
 import { makeElement, requiredElement } from "./page/dom.ts";
 import { downloadText } from "./page/download.ts";
-import { evidenceList, shortDate, verdictPill, verdictReason } from "./page/verdict-view.ts";
+import { evidenceList, shortDate, verdictPill } from "./page/verdict-view.ts";
 import { loadSites, SITES_KEY, saveSites } from "./storage.ts";
 
 const summary = requiredElement("summary");
@@ -79,7 +79,6 @@ function siteItem(record: SiteRecord, open: boolean): HTMLLIElement {
   const latest = record.receipts.at(-1);
   const details = makeElement("details", {}, [
     makeElement("summary", { text: "Evidence" }),
-    makeElement("p", { text: verdictReason(record.verdict, record.findings) }),
     evidenceList(record.findings),
   ]);
   if (latest && record.verdict !== "didnt-listen") {

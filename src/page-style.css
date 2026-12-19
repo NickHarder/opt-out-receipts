@@ -158,7 +158,7 @@ textarea {
 textarea {
   width: 100%;
   box-sizing: border-box;
-  min-height: 18rem;
+  min-height: 24rem;
   line-height: 1.5;
 }
 /* The verdicts. */

@@ -40,9 +40,16 @@ function showVerdict(
   reason.textContent = line;
 }
 
-/** The current tab's site, or undefined where the extension can't run. */
+/**
+ * The current tab's site, or undefined where the extension can't run. `popup.html?tab=<id>` shows
+ * another tab instead, so the store pictures can show the popup over a page.
+ */
 async function currentTab(): Promise<{ tabId: number; site: string } | undefined> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const shownTab = Number(new URLSearchParams(location.search).get("tab"));
+  const [tab] =
+    shownTab > 0
+      ? [await chrome.tabs.get(shownTab)]
+      : await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined || tab.url === undefined) return undefined;
   const address = new URL(tab.url);
   if (address.protocol !== "http:" && address.protocol !== "https:") return undefined;
