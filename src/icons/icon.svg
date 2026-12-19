@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Opt-Out Receipts</title>
+  <!-- The family's template: a 96 px tile in the deep accent with 16 px clear on every side, a white
+       glyph and one bright mark. Here a till receipt with a torn edge, and a bright stamp with a
+       tick: the site's record, checked. -->
+  <rect x="16" y="16" width="96" height="96" rx="22" fill="#3b3d98"/>
+  <path d="M38 28 H82 V92 L76.5 87 L71 92 L65.5 87 L60 92 L54.5 87 L49 92 L43.5 87 L38 92 Z" fill="#ffffff"/>
+  <rect x="45" y="38" width="30" height="5" rx="2.5" fill="#3b3d98"/>
+  <rect x="45" y="50" width="22" height="5" rx="2.5" fill="#3b3d98"/>
+  <rect x="45" y="62" width="26" height="5" rx="2.5" fill="#3b3d98"/>
+  <circle cx="84" cy="80" r="17" fill="#b7baf4" stroke="#3b3d98" stroke-width="4"/>
+  <path d="M76 80.5 L82 86.5 L92.5 74.5" fill="none" stroke="#3b3d98" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

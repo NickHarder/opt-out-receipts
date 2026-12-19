@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Draft a complaint · Opt-Out Receipts</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="page-head">
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Draft a complaint</h1>
+      </header>
+      <p class="lead">
+        Tell a regulator which sites didn’t record your opt-out. You send it yourself, on the
+        regulator’s own site.
+      </p>
+
+      <section class="step" aria-labelledby="state-heading">
+        <h2 id="state-heading">Where you live</h2>
+        <label for="state">State</label>
+        <select id="state">
+          <option value="">Pick your state</option>
+        </select>
+        <p id="state-note" class="muted" role="status"></p>
+      </section>
+
+      <section class="step" aria-labelledby="sites-heading">
+        <h2 id="sites-heading">The sites</h2>
+        <div id="site-choices" class="site-choices"></div>
+        <p id="no-sites" class="muted" hidden>
+          No site has a receipt yet. When a site doesn’t record your opt-out, it shows up here.
+        </p>
+      </section>
+
+      <section class="step" aria-labelledby="draft-heading">
+        <h2 id="draft-heading">Your draft</h2>
+        <p class="muted">Edit it as you like. It only says what each site’s own record showed.</p>
+        <label for="subject">Subject</label>
+        <input type="text" id="subject" style="width: 100%; box-sizing: border-box" />
+        <label for="body">Complaint</label>
+        <textarea id="body"></textarea>
+        <div class="actions">
+          <button type="button" id="copy-open" class="button primary">Copy and open the form</button>
+          <button type="button" id="download" class="button">Download receipts to attach</button>
+          <button type="button" id="restart" class="button">Start the draft over</button>
+          <span id="status" class="muted" role="status"></span>
+        </div>
+        <p class="note">
+          Opt-Out Receipts never sends anything. The form opens on the regulator’s site, with the
+          draft copied so you can paste it in. Attach the receipts file if the form takes files.
+        </p>
+      </section>
+    </main>
+    <script src="complaint.js"></script>
+  </body>
+</html>

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Opt-Out Receipts</title>
+    <style>
+      /* The extension family's tokens: cream and ink, Opt-Out Receipts' indigo, light indigo on the dark ground. */
+      :root {
+        --ground: #f5f1e8;
+        --ink: #1f2430;
+        --muted: #5e6270;
+        --hairline: #e4ded1;
+        --accent: #3b3d98;
+        --on-accent: #ffffff;
+        --listened: #1f6f43;
+        --ignored: #a8322d;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ground: #141a28;
+          --ink: #f5f1e8;
+          --muted: #a9adb8;
+          --hairline: #2a3142;
+          --accent: #b7baf4;
+          --on-accent: #141a28;
+          --listened: #8fd4a8;
+          --ignored: #f2a49a;
+        }
+      }
+      body {
+        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+        margin: 0;
+        width: 320px;
+        color: var(--ink);
+        background: var(--ground);
+      }
+      main {
+        display: block;
+        padding: 12px 16px;
+      }
+      /* The family's header: the icon and the name, over a hairline. */
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .brand img {
+        display: block;
+      }
+      h1 {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0;
+      }
+      p {
+        margin: 0.25rem 0;
+      }
+      .verdict {
+        display: grid;
+        grid-template-columns: 28px 1fr;
+        gap: 2px 10px;
+        align-items: start;
+        margin-bottom: 10px;
+      }
+      .mark {
+        grid-row: span 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 15px;
+        font-weight: 700;
+        border: 2px solid currentColor;
+        box-sizing: border-box;
+        color: var(--muted);
+      }
+      .verdict[data-verdict="listened"] .mark {
+        color: var(--listened);
+      }
+      .verdict[data-verdict="didnt-listen"] .mark {
+        color: var(--ignored);
+      }
+      #headline {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      #reason {
+        color: var(--muted);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        margin: 8px 0 4px;
+      }
+      .button {
+        font: inherit;
+        font-weight: 600;
+        padding: 0.3rem 0.8rem;
+        border: 1px solid var(--accent);
+        border-radius: 1rem;
+        background: transparent;
+        color: var(--accent);
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .button.primary {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+      #signal {
+        color: var(--muted);
+        padding-top: 8px;
+        margin-top: 8px;
+        border-top: 1px solid var(--hairline);
+      }
+      #tally a {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      /* The family's foot: quiet links over a hairline, the same order in every popup. */
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--hairline);
+        font-size: 12px;
+      }
+      footer a {
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="brand">
+      <img src="icons/icon-32.png" alt="" width="20" height="20" />
+      <h1>Opt-Out Receipts</h1>
+    </header>
+    <main>
+      <div id="verdict" class="verdict" data-verdict="none" role="status">
+        <span id="mark" class="mark" aria-hidden="true">…</span>
+        <p id="headline">Checking this site</p>
+        <p id="reason">The answer comes a few seconds after the page loads.</p>
+      </div>
+      <div class="row">
+        <a id="see-receipt" class="button primary" href="receipts.html" target="_blank" rel="noopener" hidden>See the receipt</a>
+        <button type="button" id="pause" class="button" hidden>Pause on this site</button>
+      </div>
+      <p id="tally"><a href="receipts.html" target="_blank" rel="noopener">See all receipts</a></p>
+      <p id="signal">Telling every site not to sell or share your data.</p>
+    </main>
+    <footer>
+      <a href="options.html" target="_blank" rel="noopener">Settings</a>
+      <a href="welcome.html" target="_blank" rel="noopener">How it works</a>
+      <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>
+      <a href="https://nickharder.github.io/plot-armor-site/support.html#opt-out-receipts" target="_blank" rel="noopener">Report a problem</a>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>

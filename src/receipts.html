@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Your receipts · Opt-Out Receipts</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="page-head">
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Your receipts</h1>
+      </header>
+      <p id="summary" class="lead summary" role="status"></p>
+
+      <div id="has-sites">
+        <fieldset class="filters">
+          <legend class="visually-hidden">Show</legend>
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="didnt-listen" aria-pressed="false">Didn’t listen</button>
+          <button type="button" data-filter="listened" aria-pressed="false">Listened</button>
+          <button type="button" data-filter="you-chose" aria-pressed="false">You chose</button>
+          <button type="button" data-filter="not-applicable" aria-pressed="false">Doesn’t apply</button>
+        </fieldset>
+        <label class="visually-hidden" for="search">Find a site</label>
+        <input type="search" id="search" placeholder="Find a site" autocomplete="off" />
+        <ul id="sites" class="site-list"></ul>
+        <p id="no-match" class="muted" hidden>No site matches.</p>
+      </div>
+
+      <div id="empty" hidden>
+        <p>No receipts yet. Browse as usual: every site with a consent record shows up here, and the ones that didn’t record your opt-out get a receipt.</p>
+        <p class="muted">Most small sites have no consent record, so they never appear.</p>
+      </div>
+
+      <div class="sticky-bar actions">
+        <button type="button" id="draft" class="button primary" disabled>Draft a complaint</button>
+        <button type="button" id="export" class="button">Download receipts</button>
+        <button type="button" id="print" class="button">Print</button>
+        <button type="button" id="delete-all" class="button danger">Delete all</button>
+        <span id="bar-status" class="muted" role="status"></span>
+      </div>
+    </main>
+    <script src="receipts.js"></script>
+  </body>
+</html>

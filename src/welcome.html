@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Opt-Out Receipts is on</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="page-head">
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Opt-Out Receipts is on</h1>
+      </header>
+      <p class="lead">
+        Every site you visit is now told not to sell or share your data. Opt-Out Receipts checks
+        whether each one recorded that, and keeps a receipt when it didn’t.
+      </p>
+
+      <h2>The signal</h2>
+      <p>
+        It’s called Global Privacy Control. In California, Colorado, Connecticut and about a dozen
+        other states, the law says sites must treat it as your request to opt out of the sale and
+        sharing of your personal information. Chrome doesn’t send it for most people, so Opt-Out
+        Receipts does. If Chrome already sends it for you, Opt-Out Receipts notices and only checks.
+      </p>
+
+      <h2>What you’ll see</h2>
+      <p>A few seconds after a page loads, the toolbar button shows what the site’s own consent record says:</p>
+      <ul class="verdict-list">
+        <li><span class="verdict verdict-listened"><span aria-hidden="true">✓</span> Listened</span><span>The site recorded your opt-out.</span></li>
+        <li><span class="verdict verdict-didnt-listen"><span aria-hidden="true">✕</span> Didn’t listen</span><span>Its record shows you as not opted out, while the signal was on. You get a receipt.</span></li>
+        <li><span class="verdict verdict-you-chose"><span aria-hidden="true">•</span> You chose</span><span>You clicked the site’s own cookie banner, so its record shows your choice. Never counted against the site.</span></li>
+        <li><span class="verdict verdict-no-record"><span aria-hidden="true">–</span> No record</span><span>The site has no consent record to read. That’s most small sites.</span></li>
+      </ul>
+
+      <h2>Receipts and complaints</h2>
+      <p>
+        Each receipt has the date, the site and its record exactly as read. On the
+        <a href="receipts.html">receipts page</a>, pick the sites that didn’t listen and Opt-Out
+        Receipts drafts a short complaint to your state’s privacy regulator. You read it, change it
+        if you like, and send it yourself on the regulator’s site.
+      </p>
+
+      <h2>What it can’t see</h2>
+      <p>
+        A site’s consent record is what the site says it will do. A site can record your opt-out and
+        still track you, and Opt-Out Receipts can’t see that. It also can’t read records on sites
+        that keep them only on their servers. It never says a site broke the law; it shows what the
+        site’s record said, and a regulator decides the rest.
+      </p>
+
+      <h2>If a site breaks</h2>
+      <p>
+        Click the toolbar button and “Pause on this site”. Opt-Out Receipts stops sending the signal
+        there and stops checking it.
+      </p>
+
+      <h2>Your privacy</h2>
+      <p>
+        Nothing about you leaves your browser. Opt-Out Receipts needs access to every site because
+        the signal has to reach every site, and it reads only each site’s consent record.
+        <a href="privacy.html">Read the privacy page.</a>
+        Something not right? <a href="https://nickharder.github.io/plot-armor-site/support.html#opt-out-receipts">Report a problem</a>.
+      </p>
+    </main>
+  </body>
+</html>
