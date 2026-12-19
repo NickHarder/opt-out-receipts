@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Opt-Out Receipts privacy</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="page-head">
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Opt-Out Receipts privacy</h1>
+      </header>
+      <p class="lead">Opt-Out Receipts collects nothing about you and sends nothing about you. Last updated 19 December 2026.</p>
+      <h2>What it sends</h2>
+      <p>
+        The opt-out signal itself: a “Sec-GPC: 1” line added to every request your browser makes,
+        and “navigator.globalPrivacyControl” set to true on every page. Those carry no information
+        about you; they tell each site you opt out. Once per page, it also asks the site you are on
+        for its “/.well-known/gpc.json” file, where a site can say it honors the signal. That
+        request carries no cookies.
+      </p>
+      <p>Opt-Out Receipts has no server, no analytics and no remote code.</p>
+      <h2>What it reads</h2>
+      <p>
+        On each page, a few seconds after it loads: the site’s own consent record, the same values
+        the site’s consent tools read (the IAB Global Privacy Platform and US Privacy records,
+        OneTrust’s and Cookiebot’s consent settings). It reads nothing else on the page.
+      </p>
+      <h2>What it keeps</h2>
+      <p>
+        In this browser’s storage for the extension: your settings, and for each site that has a
+        consent record, the last verdict and the receipts (the date and the record as read). Sites
+        without a consent record are never written down. Sites are forgotten a year after their
+        last check, or sooner if you choose. Nothing is synced to your other devices. You can
+        delete one site or all of them on the receipts page, and removing the extension deletes
+        everything.
+      </p>
+      <h2>Complaints</h2>
+      <p>
+        The complaint page writes a draft on your computer. Opt-Out Receipts never sends it: it
+        copies the draft and opens the regulator’s own complaint page, where you decide what to send.
+      </p>
+      <h2>Permissions</h2>
+      <p>
+        Access to all sites, “declarativeNetRequest” and “scripting”: to add the signal to every
+        request and page, and to read each site’s consent record. “Storage”: your settings and
+        receipts.
+      </p>
+      <h2>Questions</h2>
+      <p>
+        <a href="https://nickharder.github.io/plot-armor-site/support.html#opt-out-receipts">Report a problem</a>.
+        Nothing about you leaves your browser.
+      </p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 96 96">
+  <title>Opt-Out Receipts</title>
+  <!-- The 16-pixel drawing: the tile fills the canvas, the receipt is bolder with one line, the stamp stays. -->
+  <rect x="16" y="16" width="96" height="96" rx="20" fill="#3b3d98"/>
+  <path d="M32 24 H84 V98 L77.5 92 L71 98 L64.5 92 L58 98 L51.5 92 L45 98 L38.5 92 L32 98 Z" fill="#ffffff"/>
+  <rect x="41" y="36" width="34" height="9" rx="4.5" fill="#3b3d98"/>
+  <circle cx="84" cy="82" r="22" fill="#b7baf4" stroke="#3b3d98" stroke-width="5"/>
+  <path d="M73 82.5 L81 90.5 L95 75" fill="none" stroke="#3b3d98" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

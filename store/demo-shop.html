@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{NAME}}</title>
+    <!-- A made-up shop for Opt-Out Receipts' store pictures and videos: no real site's name or
+         look. {{USP}} is the US Privacy string its consent tool reports. -->
+    <style>
+      body { margin: 0; font: 16px/1.5 Georgia, "Times New Roman", serif; background: {{BG}}; color: #2a2723; }
+      header { display: flex; align-items: center; justify-content: space-between; padding: 18px 40px; background: {{HEAD}}; color: #fff; }
+      header strong { font-size: 26px; letter-spacing: 0.02em; }
+      nav a { color: #fff; margin-left: 22px; text-decoration: none; font: 15px system-ui, sans-serif; }
+      .hero { padding: 36px 40px 18px; }
+      .hero h1 { margin: 0; font-size: 34px; }
+      .hero p { margin: 6px 0 0; color: #6b6358; font-family: system-ui, sans-serif; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; padding: 12px 40px 30px; }
+      .item { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.08); font-family: system-ui, sans-serif; }
+      .item .pic { height: 150px; }
+      .item div.text { padding: 10px 14px 14px; }
+      .item b { display: block; }
+      .item span { color: #6b6358; }
+      footer { padding: 18px 40px; font: 13px system-ui, sans-serif; color: #6b6358; border-top: 1px solid #e0d8cc; }
+      footer a { color: #6b6358; margin-right: 18px; }
+    </style>
+  </head>
+  <body>
+    <header><strong>{{NAME}}</strong><nav><a href="#">Shop</a><a href="#">Journal</a><a href="#">Cart (0)</a></nav></header>
+    <section class="hero"><h1>{{HEADLINE}}</h1><p>{{LINE}}</p></section>
+    <section class="grid">
+      <div class="item"><div class="pic" style="background:linear-gradient(135deg,#c9b79c,#8a7357)"></div><div class="text"><b>{{ITEM1}}</b><span>$38.00</span></div></div>
+      <div class="item"><div class="pic" style="background:linear-gradient(135deg,#9fb3a2,#56705c)"></div><div class="text"><b>{{ITEM2}}</b><span>$24.00</span></div></div>
+      <div class="item"><div class="pic" style="background:linear-gradient(135deg,#d7a98c,#a2583a)"></div><div class="text"><b>{{ITEM3}}</b><span>$52.00</span></div></div>
+    </section>
+    <footer><a href="#">Shipping</a><a href="#">Returns</a><a href="#">Privacy policy</a><a href="#">Your privacy choices</a></footer>
+    <script>
+      window.__uspapi = (command, version, callback) => {
+        if (command === "getUSPData") callback({ version: 1, uspString: "{{USP}}" }, true);
+      };
+    </script>
+  </body>
+</html>
