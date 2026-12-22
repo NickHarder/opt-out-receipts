@@ -196,6 +196,29 @@ function iconOnCream(member: FamilyMember, sizeInPixels: number): string {
     <img alt="" src="${member.iconDataUrl}" style="width:${sizeInPixels * 1.08}px;height:${sizeInPixels * 1.08}px"></div>`;
 }
 
+/** The longest name, in characters, that fits beside the icon on one line of the small tile. */
+const longestOneLineName = 10;
+
+/**
+ * The name as the small tile sets it: one line, or two for a long name, split at the space that
+ * keeps the longer line shortest. The break is written out because a line the browser wraps by
+ * itself leaves its box at full width, which pushes the icon against the tile's edge.
+ *
+ * @param name - The extension's name.
+ * @returns HTML for the heading.
+ */
+export function smallTileName(name: string): string {
+  const words = name.split(" ");
+  if (name.length <= longestOneLineName || words.length === 1) return name;
+  const splits = words.slice(1).map((_, index) => {
+    return [words.slice(0, index + 1).join(" "), words.slice(index + 1).join(" ")];
+  });
+  const longerLine = (lines: string[]): number => Math.max(...lines.map((line) => line.length));
+  return splits
+    .reduce((best, lines) => (longerLine(lines) <= longerLine(best) ? lines : best))
+    .join("<br>");
+}
+
 /**
  * The 440x280 small promo tile: full bleed in the extension's deep accent, the icon on a cream
  * square and the name in white, nothing else. Chrome asks for saturated colour, little white or
@@ -205,8 +228,8 @@ export function smallTilePage(fontFaceCss: string, member: FamilyMember): string
   return `<!doctype html><html lang="en"><meta charset="utf-8"><style>
   ${baseStyle(fontFaceCss, smallTileSizeInPixels.width, smallTileSizeInPixels.height)}
   body{background:${member.deepAccent};color:#fff;display:flex;align-items:center;justify-content:center;gap:22px}
-  h1{margin:0;font-size:46px;font-weight:800;letter-spacing:-1px}
-  </style>${iconOnCream(member, 112)}<h1>${member.name}</h1></html>`;
+  h1{margin:0;font-size:46px;font-weight:800;letter-spacing:-1px;line-height:1.1;white-space:nowrap}
+  </style>${iconOnCream(member, 112)}<h1>${smallTileName(member.name)}</h1></html>`;
 }
 
 /**
