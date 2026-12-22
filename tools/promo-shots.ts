@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { chromium, type Page, type Worker } from "playwright";
+import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
 
 /** The repository's root, one folder above this tool. */
 const REPOSITORY_ROOT = join(import.meta.dirname, "..");
@@ -84,15 +84,16 @@ export interface Shots {
   /** The popup down to its verdict, over the ignoring shop and over the honoring one, 320 wide. */
   readonly popupIgnored: Buffer;
   readonly popupListened: Buffer;
-  /** Only the verdict of each popup, down to its receipt link, 320 wide. */
+  /** Only the verdict of the first popup, down to its receipt link, 320 wide. */
   readonly verdictIgnored: Buffer;
-  readonly verdictListened: Buffer;
+  /** The popup's first line while it checks the ignoring shop. */
+  readonly checking: Buffer;
+  /** The ignoring shop's name and verdict, as the receipts page lists it in a narrow window. */
+  readonly receiptLine: Buffer;
   /** The receipts page from its summary to the ignoring shop's open evidence. */
   readonly receipts: Buffer;
   /** The complaint page, California picked: the subject and the draft's first lines. */
   readonly complaint: Buffer;
-  /** The same in a window 520 wide, down past the end of the draft's first sentence, for a video. */
-  readonly complaintNarrow: Buffer;
 }
 
 /** Wait for a tab's final check, which runs ten seconds after load. */
@@ -114,6 +115,28 @@ async function tabIdOf(worker: Worker, host: string): Promise<number> {
     if (tab?.id === undefined) throw new Error(`no tab at ${address}`);
     return tab.id;
   }, `http://${host}/`);
+}
+
+/** The popup's first line, alone, while it checks the ignoring shop, before the final check. */
+async function pictureOfChecking(
+  context: BrowserContext,
+  extensionId: string,
+  worker: Worker,
+): Promise<Buffer> {
+  const popupPage = await context.newPage();
+  await popupPage.setViewportSize({ width: 320, height: 500 });
+  await popupPage.goto(
+    `chrome-extension://${extensionId}/popup.html?tab=${await tabIdOf(worker, IGNORING_SHOP.host)}`,
+  );
+  await popupPage.getByText(`Checking ${IGNORING_SHOP.host}`).waitFor();
+  await popupPage.addStyleTag({ content: "#reason { visibility: hidden; }" });
+  const box = await popupPage.locator("#mark").boundingBox();
+  if (box === null) throw new Error("the popup shows no mark");
+  const picture = await popupPage.screenshot({
+    clip: { x: 0, y: box.y - 10, width: 320, height: box.height + 20 },
+  });
+  await popupPage.close();
+  return picture;
 }
 
 /** Take the pictures. */
@@ -161,6 +184,7 @@ export async function takeShots(): Promise<Shots> {
       await page.goto(`http://${shop.host}/`);
       pages.push(page);
     }
+    const checking = await pictureOfChecking(context, extensionId, worker);
     for (const shop of SHOPS) await waitForFinalCheck(worker, shop.host);
     const shopPageView = pages[SHOPS.indexOf(IGNORING_SHOP)] as Page;
     await shopPageView.bringToFront();
@@ -210,6 +234,25 @@ export async function takeShots(): Promise<Shots> {
       },
     });
 
+    await receiptsPage.setViewportSize({ width: 460, height: 900 });
+    // Only the line itself: what is under it on the card would show cut through.
+    const under = await receiptsPage.addStyleTag({
+      content: `[id="site-${IGNORING_SHOP.host}"] .site-meta { visibility: hidden; }`,
+    });
+    const cardBox = await evidence.boundingBox();
+    const pillBox = await evidence.locator(".verdict").boundingBox();
+    if (cardBox === null || pillBox === null) throw new Error("the receipts page has no verdict");
+    const receiptLine = await receiptsPage.screenshot({
+      clip: {
+        x: cardBox.x + 1,
+        y: cardBox.y + 1,
+        width: cardBox.width - 2,
+        height: 2 * (pillBox.y - cardBox.y) + pillBox.height - 2,
+      },
+    });
+    await under.evaluate((style) => (style as Element).remove());
+    await receiptsPage.setViewportSize({ width: 640, height: 900 });
+
     await receiptsPage.getByRole("button", { name: /Draft a complaint/ }).click();
     await receiptsPage.waitForURL(/complaint/);
     await receiptsPage.getByLabel("State").selectOption("CA");
@@ -220,22 +263,15 @@ export async function takeShots(): Promise<Shots> {
     const complaint = await receiptsPage.screenshot({
       clip: { x: 0, y: subjectBox.y - 14, width: 560, height: 300 },
     });
-    await receiptsPage.setViewportSize({ width: 520, height: 1800 });
-    await receiptsPage.waitForTimeout(200);
-    const narrowBox = await receiptsPage.getByText("Subject", { exact: true }).boundingBox();
-    if (narrowBox === null) throw new Error("the complaint page has no subject");
-    const complaintNarrow = await receiptsPage.screenshot({
-      clip: { x: 0, y: narrowBox.y - 10, width: 520, height: 300 },
-    });
     return {
       shop,
       popupIgnored: ignored.popup,
       popupListened: listened.popup,
       verdictIgnored: ignored.verdict,
-      verdictListened: listened.verdict,
+      checking,
+      receiptLine,
       receipts,
       complaint,
-      complaintNarrow,
     };
   } finally {
     await context.close();
