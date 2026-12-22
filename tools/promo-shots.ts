@@ -81,25 +81,21 @@ function shopPage(shop: DemoShop, signal: boolean): string {
 export interface Shots {
   /** The ignoring shop's page, 1060x640. */
   readonly shop: Buffer;
-  /** The popup over the ignoring shop, and over the honoring one. */
+  /** The popup down to its verdict, over the ignoring shop and over the honoring one, 320 wide. */
   readonly popupIgnored: Buffer;
   readonly popupListened: Buffer;
-  /** The receipts page, the ignoring shop's evidence open. */
+  /** The receipts page from its summary to the ignoring shop's open evidence. */
   readonly receipts: Buffer;
-  /** The complaint page, California picked. */
+  /** The complaint page, California picked: the subject and the draft's first lines. */
   readonly complaint: Buffer;
-  /** The welcome page. */
-  readonly welcome: Buffer;
-  /** The draft the complaint page wrote. */
-  readonly draft: string;
 }
 
 /** Wait for a tab's final check, which runs ten seconds after load. */
 async function waitForFinalCheck(worker: Worker, host: string): Promise<void> {
   await worker.evaluate(async (site) => {
     for (let wait = 0; wait < 150; wait += 1) {
-      const stored = await chrome.storage.local.get("sites");
-      if ((stored.sites as Record<string, unknown> | undefined)?.[site]) return;
+      const key = `site:${site}`;
+      if ((await chrome.storage.local.get(key))[key]) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error(`no check of ${site}`);
@@ -167,12 +163,16 @@ export async function takeShots(): Promise<Shots> {
 
     const popupOf = async (host: string): Promise<Buffer> => {
       const popupPage = await context.newPage();
-      await popupPage.setViewportSize({ width: 320, height: 300 });
+      await popupPage.setViewportSize({ width: 320, height: 500 });
       await popupPage.goto(
         `chrome-extension://${extensionId}/popup.html?tab=${await tabIdOf(worker, host)}`,
       );
-      await popupPage.waitForTimeout(300);
-      const picture = await popupPage.locator("body").screenshot();
+      const receiptLink = popupPage.getByRole("link", { name: /^See the/ });
+      await receiptLink.waitFor();
+      const box = await receiptLink.boundingBox();
+      if (box === null) throw new Error("the popup shows no receipt link");
+      const height = Math.round(box.y + box.height + 14);
+      const picture = await popupPage.screenshot({ clip: { x: 0, y: 0, width: 320, height } });
       await popupPage.close();
       return picture;
     };
@@ -180,29 +180,36 @@ export async function takeShots(): Promise<Shots> {
     const popupListened = await popupOf(HONORING_SHOP.host);
 
     const receiptsPage = await context.newPage();
-    await receiptsPage.setViewportSize({ width: 820, height: 620 });
+    await receiptsPage.setViewportSize({ width: 640, height: 900 });
     await receiptsPage.goto(
       `chrome-extension://${extensionId}/receipts.html#${IGNORING_SHOP.host}`,
     );
-    await receiptsPage.waitForTimeout(400);
+    const evidence = receiptsPage.locator(`[id="site-${IGNORING_SHOP.host}"]`);
+    await evidence.waitFor();
     await receiptsPage.evaluate(() => window.scrollTo(0, 0));
-    const receipts = await receiptsPage.screenshot();
+    const summaryBox = await receiptsPage.locator("#summary").boundingBox();
+    const evidenceBox = await evidence.boundingBox();
+    if (summaryBox === null || evidenceBox === null) throw new Error("the receipts page is empty");
+    const receipts = await receiptsPage.screenshot({
+      clip: {
+        x: 0,
+        y: summaryBox.y - 14,
+        width: 640,
+        height: evidenceBox.y + evidenceBox.height + 14 - (summaryBox.y - 14),
+      },
+    });
 
     await receiptsPage.getByRole("button", { name: /Draft a complaint/ }).click();
     await receiptsPage.waitForURL(/complaint/);
     await receiptsPage.getByLabel("State").selectOption("CA");
-    await receiptsPage.setViewportSize({ width: 820, height: 1400 });
+    await receiptsPage.setViewportSize({ width: 560, height: 1600 });
     await receiptsPage.waitForTimeout(200);
-    const complaint = await receiptsPage
-      .locator("section", { has: receiptsPage.locator("#draft-heading") })
-      .screenshot();
-    const draft = await receiptsPage.getByLabel("Complaint").inputValue();
-
-    const welcomePage = await context.newPage();
-    await welcomePage.setViewportSize({ width: 1000, height: 620 });
-    await welcomePage.goto(`chrome-extension://${extensionId}/welcome.html`);
-    const welcome = await welcomePage.screenshot();
-    return { shop, popupIgnored, popupListened, receipts, complaint, welcome, draft };
+    const subjectBox = await receiptsPage.getByText("Subject", { exact: true }).boundingBox();
+    if (subjectBox === null) throw new Error("the complaint page has no subject");
+    const complaint = await receiptsPage.screenshot({
+      clip: { x: 0, y: subjectBox.y - 14, width: 560, height: 300 },
+    });
+    return { shop, popupIgnored, popupListened, receipts, complaint };
   } finally {
     await context.close();
     await new Promise((resolve) => server.close(resolve));

@@ -335,11 +335,9 @@ describe("the complaint", () => {
   });
   it("names the sites in the subject", () => {
     expect(complaintSubject(sites.slice(0, 1))).toBe(
-      "shop.example did not record my Global Privacy Control opt-out",
+      "shop.example did not record my opt-out signal",
     );
-    expect(complaintSubject(sites)).toBe(
-      "2 websites did not record my Global Privacy Control opt-out",
-    );
+    expect(complaintSubject(sites)).toBe("2 websites did not record my opt-out signal");
   });
   it("quotes each site's record and dates, and the law of the state", () => {
     const draft = draftComplaint(regulatorFor("CA"), sites);

@@ -83,12 +83,18 @@ async function takeAnswers({ answers, ...message }: AnswersMessage): Promise<voi
 /** The kinds of check already taken: a page gets one early and one final, however many it sends. */
 const taken = new Set<boolean>();
 
-document.addEventListener(ANSWERS_EVENT, (event) => {
-  const message = messageFrom((event as CustomEvent<unknown>).detail);
-  if (message === undefined || taken.has(message.final) || taken.has(true)) return;
-  taken.add(message.final);
-  void takeAnswers(message);
-});
+// Heard first and stopped here, so a page that listens for it can't tell who uses the extension.
+window.addEventListener(
+  ANSWERS_EVENT,
+  (event) => {
+    event.stopImmediatePropagation();
+    const message = messageFrom((event as CustomEvent<unknown>).detail);
+    if (message === undefined || taken.has(message.final) || taken.has(true)) return;
+    taken.add(message.final);
+    void takeAnswers(message);
+  },
+  true,
+);
 
 // Coming back to a page with the Back button: Chrome cleared its badge, so show it again.
 window.addEventListener("pageshow", (event) => {

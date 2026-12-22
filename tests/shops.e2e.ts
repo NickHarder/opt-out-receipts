@@ -96,6 +96,10 @@ describe("the shops", () => {
     await popup.close();
   });
 
+  it("keeps its own event from a page that listens for it", async () => {
+    expect(await (pages["quiet.example"] as Page).title()).toBe("quiet.example");
+  });
+
   it("waits for the final check before it says a site didn't listen", async () => {
     expect((await keptSites())["flips.example"]?.verdict).toBe("listened");
     expect((await keptSites())["flips.example"]?.receipts).toEqual([]);
@@ -151,7 +155,7 @@ describe("the shops", () => {
     expect(body).toContain("usprivacy=1YNN");
     expect(body).toContain("/.well-known/gpc.json");
     expect(await receipts.getByLabel("Subject").inputValue()).toBe(
-      "ignores.example did not record my Global Privacy Control opt-out",
+      "ignores.example did not record my opt-out signal",
     );
     const settings = await worker.evaluate(
       async () => (await chrome.storage.local.get("settings")).settings,

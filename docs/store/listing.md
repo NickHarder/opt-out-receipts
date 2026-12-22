@@ -64,19 +64,19 @@ https://nickharder.github.io/plot-armor-site/opt-out-receipts/privacy.html (a co
 
 Made from the built extension on made-up shops (`store/demo-shop.html`), in the family's frames
 (`tools/store-frames.ts`), by `node tools/make-store-images.ts` and `node tools/make-promo-videos.ts`
-after `npm run build`. The closing line is "Nothing about you leaves your browser." rather than the
-family's "Nothing leaves your browser.", since the extension sends a signal.
+after `npm run build`. The closing line is "Nothing about you leaves your browser.", since the
+extension makes requests of its own.
 
 | File | What it shows |
 |---|---|
 | `store/images/screenshot-1-effect.png` | "See which sites ignore your opt-out." The popup over a made-up shop that didn't record it. |
 | `store/images/screenshot-2-before-after.png` | "One signal to every site, checked." The popup on a shop that listened and one that didn't. |
 | `store/images/screenshot-3-receipts.png` | "A receipt for every site that didn't listen." The receipts page with the evidence open. |
-| `store/images/screenshot-4-control.png` | "Send them to your state's regulator." The complaint draft. |
-| `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." The welcome page. |
+| `store/images/screenshot-4-control.png` | "Send them to your state's regulator." The first lines of the complaint draft. |
+| `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." Four facts: no account, no analytics, receipts stay in the browser, the person sends every complaint. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in indigo. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in indigo: icon, name, "An extension by Nick Harder" and the popup. |
-| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the popup, the family's blade cutting the privacy form in two as the receipt flies in ("Opt out. Get the receipt."), the complaint, the states, the end card. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the family's blade cutting the privacy form in two as the popup flies in ("Opt out. Get the receipt."), the complaint, the states whose laws require it, the end card. |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 

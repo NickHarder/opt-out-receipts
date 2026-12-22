@@ -90,7 +90,14 @@ function pageFor(request: IncomingMessage): { body: string; type: string } | und
         type: "text/html",
       };
     case "quiet.example":
-      return { body: `<!doctype html><title>${host}</title><h1>${host}</h1>`, type: "text/html" };
+      // A site that listens for the extension's own event, to tell who uses it.
+      return {
+        body: `<!doctype html><title>${host}</title><h1>${host}</h1><script>
+          window.addEventListener("opt-out-receipts:answers", () => { document.title = "seen"; }, true);
+          document.addEventListener("opt-out-receipts:answers", () => { document.title = "seen"; });
+        </script>`,
+        type: "text/html",
+      };
     default:
       return undefined;
   }

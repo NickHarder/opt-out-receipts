@@ -144,8 +144,8 @@ export function complaintDate(milliseconds: number): string {
 /** The complaint's subject line. */
 export function complaintSubject(sites: readonly SiteRecord[]): string {
   const names = sites.map((record) => record.site);
-  if (names.length === 1) return `${names[0]} did not record my Global Privacy Control opt-out`;
-  return `${names.length} websites did not record my Global Privacy Control opt-out`;
+  if (names.length === 1) return `${names[0]} did not record my opt-out signal`;
+  return `${names.length} websites did not record my opt-out signal`;
 }
 
 /** The draft of a complaint about sites that didn't listen, for the person to edit. */
