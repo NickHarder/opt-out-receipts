@@ -69,7 +69,7 @@ describe("the pages", () => {
     }, site);
   };
 
-  it("undoes a delete, and keeps open evidence open when a receipt arrives", async () => {
+  it("undoes a delete, and keeps open evidence and the focus when a receipt arrives", async () => {
     await seed("undo.example");
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/receipts.html#undo.example`);
@@ -77,13 +77,17 @@ describe("the pages", () => {
     await page.getByRole("heading", { name: "undo.example" }).waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Undo" }).click();
     await page.getByRole("heading", { name: "undo.example" }).waitFor();
+    const pick = page.getByRole("checkbox", { name: "Pick undo.example for a complaint" });
+    await pick.focus();
     await seed("arrives.example");
     await page.getByRole("heading", { name: "arrives.example" }).waitFor();
+    expect(await pick.evaluate((box) => box === document.activeElement)).toBe(true);
     expect(
       await page.locator('[id="site-undo.example"] details').evaluate((details) => {
         return (details as HTMLDetailsElement).open;
       }),
     ).toBe(true);
+    expect(await axeViolations(page)).toEqual([]);
     await page.close();
   });
 
@@ -123,6 +127,7 @@ describe("the pages", () => {
     await page.goto("http://unsignalled.example/");
     const popup = await openPopup(page);
     await popup.getByText("The opt-out signal is off").waitFor();
+    expect(await axeViolations(popup)).toEqual([]);
     await new Promise((resolve) => setTimeout(resolve, FINAL_CHECK_WAIT));
     expect((await keptSites())["unsignalled.example"]).toBeUndefined();
     await popup.close();

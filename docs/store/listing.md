@@ -18,7 +18,7 @@ Tells every site you visit not to sell or share your data, checks whether each o
 - Drafts a short, factual complaint to your state's privacy regulator from your receipts. You read it, change it if you like, and send it yourself on the regulator's site.
 - Turn it off for any site with one switch.
 
-It reports what each site's own record says. It never says a site broke the law, and a choice you made in a site's own banner is never counted against the site. A site can record your opt-out and still track you; Opt-Out Receipts can't see that.
+It reports what each site's own record says. It never says a site broke the law, and when a record shows you answered the site's banner yourself, that is never counted against the site. A site can record your opt-out and still track you; Opt-Out Receipts can't see that.
 
 No account, no analytics. Nothing about you leaves your browser.
 
@@ -50,8 +50,8 @@ No. Every script and rule is in the package.
 
 - Does not collect any of the listed data types. Each site's consent record is read in the page
   and kept, with the site's name and the date, only in the extension's local storage in the
-  browser; it is never synced or transmitted. Sites without a consent record, and Incognito windows, are never
-  written down.
+  browser; it is never synced or transmitted. Sites without a consent record, and Incognito
+  windows, are never written down.
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 

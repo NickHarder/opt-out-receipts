@@ -234,7 +234,15 @@ deleteAllButton.addEventListener("blur", () => {
 /** Read the kept sites and draw them. */
 async function load(): Promise<void> {
   sites = await loadSites();
+  // Drawing the list replaces its controls, so the one in use is found again afterwards.
+  const controls = "input, summary, button";
+  const focused = document.activeElement;
+  const item = focused?.closest("#sites > li");
+  const position = item && focused ? [...item.querySelectorAll(controls)].indexOf(focused) : -1;
   render();
+  if (item && position >= 0) {
+    document.getElementById(item.id)?.querySelectorAll<HTMLElement>(controls)[position]?.focus();
+  }
 }
 
 // Other tabs write receipts while this page is open; a burst of them is drawn once.
