@@ -10,7 +10,7 @@ import {
   REGULATORS,
   regulatorFor,
 } from "./core/complaint.ts";
-import { receiptsFile, receiptsFileName } from "./core/export.ts";
+import { receiptsFileName, receiptsText } from "./core/export.ts";
 import { type SiteRecord, type SitesStore, sitesNewestFirst } from "./core/receipts.ts";
 import { makeElement, requiredElement } from "./page/dom.ts";
 import { downloadText } from "./page/download.ts";
@@ -45,7 +45,9 @@ function showStateNote(): void {
   stateNote.replaceChildren();
   const regulator = regulatorFor(stateSelect.value);
   if (regulator) {
-    stateNote.append(`The complaint goes to ${regulator.name}.`);
+    stateNote.append(
+      `The complaint goes to ${regulator.name}.${regulator.tip ? ` ${regulator.tip}` : ""}`,
+    );
   } else if (stateSelect.value === OTHER_STATE) {
     stateNote.append(
       "Your state may not require sites to honor the signal yet. You can still ",
@@ -132,7 +134,7 @@ restart.addEventListener("click", () => {
 });
 download.addEventListener("click", () => {
   const now = Date.now();
-  downloadText(receiptsFileName(now), receiptsFile(pickedSites(), now));
+  downloadText(receiptsFileName(now, "txt"), receiptsText(pickedSites(), now), "text/plain");
 });
 copyOpen.addEventListener("click", () => {
   const regulator = regulatorFor(stateSelect.value);

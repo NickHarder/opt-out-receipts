@@ -94,6 +94,7 @@ export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentTool
   ]);
   const { Cookiebot: cookiebot, OnetrustActiveGroups: activeGroups } = pageWindow;
   const cookiebotConsent = isObject(cookiebot) ? cookiebot.consent : undefined;
+  const regulations = isObject(cookiebot) ? cookiebot.regulations : undefined;
   const shopify = askShopify(pageWindow.Shopify);
   return {
     ...(isObject(ping)
@@ -113,6 +114,9 @@ export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentTool
           cookiebot: {
             hasResponse: cookiebot.hasResponse,
             consent: { marketing: cookiebotConsent.marketing, method: cookiebotConsent.method },
+            ...(isObject(regulations)
+              ? { regulations: { ccpaApplies: regulations.ccpaApplies } }
+              : {}),
           },
         }
       : {}),

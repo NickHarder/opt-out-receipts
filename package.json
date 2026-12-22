@@ -1,6 +1,6 @@
 {
   "name": "opt-out-receipts",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "A Chrome extension that tells sites not to sell or share your data, checks whether each one recorded it, and keeps a receipt when it didn't.",
