@@ -8,14 +8,15 @@ project's docs.
 
 - **The signal.** Global Privacy Control, in both forms its spec defines: a `Sec-GPC: 1` header on
   every request (`declarativeNetRequest` rules, `src/core/signal-rules.ts`) and
-  `navigator.globalPrivacyControl === true` in every page (`src/page-world/send-signal.ts`; frames
-  inside a page get the header only). Where the browser already sends it, the page script leaves the
-  browser's value alone and the popup says so. One switch in the popup turns it off, another turns
-  the extension off for the site.
+  `navigator.globalPrivacyControl === true` in every page (`src/page-world/send-signal.ts`). Frames
+  inside a page get both too, but only the header while any site is turned off, since a frame can't
+  tell whether the page around it is on that site (`src/page-signal-in-frames.ts`). Where the browser
+  already sends it, the page script leaves the browser's value alone and the popup says so. One
+  switch in the popup turns it off, another turns the extension off for the site.
 - **The check.** Three and ten seconds after a page loads, a script in the page's own world
   (`src/page-world/check.ts`) asks the site's consent tools for their records: the IAB Global Privacy
   Platform's `__gpp("ping")`, the IAB US Privacy string (`__uspapi` or the `usprivacy` cookie),
-  OneTrust's `OptanonConsent` cookie and Cookiebot's consent. `src/core/consent-records.ts` reads them
+  OneTrust's `OptanonConsent` cookie, Cookiebot's consent and a Shopify store's Customer Privacy API. `src/core/consent-records.ts` reads them
   into findings and a verdict: **listened**, **didn't listen**, **you chose** (the person answered
   the site's banner), **doesn't apply**, or **no record**. A record that shows the opt-out always
   wins, so a site is never said to have ignored the signal while any of its own records shows it
@@ -56,7 +57,7 @@ node tools/make-promo-videos.ts                 # after a build: the 30-second t
 | Path | What it is |
 |---|---|
 | `src/core/` | The pure rules: reading consent records, verdicts, receipts, the complaint and its regulators, the settings, the signal's network rule, the export file. |
-| `src/page-world/`, `src/page-send-and-check.ts`, `src/page-check.ts` | What runs in the page's own world: setting the signal and gathering the records. |
+| `src/page-world/`, `src/page-send-and-check.ts`, `src/page-check.ts`, `src/page-signal-in-frames.ts` | What runs in the page's own world: setting the signal and gathering the records. |
 | `src/content-script.ts` | The isolated-world script that reads the records, keeps the check for the popup and tells the service worker when there is something to show or keep. |
 | `src/messages.ts`, `src/storage.ts` | The messages between them, and what is kept: the settings, and one key per site. |
 | `src/background.ts` | The service worker: keeps the rules and the registered scripts in step with the settings, takes checks, sets the badge, writes receipts. |

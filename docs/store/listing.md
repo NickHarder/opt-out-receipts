@@ -13,7 +13,7 @@ Tells sites not to sell your data and keeps a receipt when one doesn’t listen.
 Tells every site you visit not to sell or share your data, checks whether each one recorded that, and keeps a receipt when it didn't.
 
 - Sends Global Privacy Control, the opt-out signal that California, Colorado, Connecticut and several other states say sites must honor. If your browser already sends it, Opt-Out Receipts leaves it alone and checks.
-- About ten seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust and Cookiebot) and shows ✓ or ✕ on the toolbar button.
+- About ten seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust, Cookiebot and Shopify) and shows ✓ or ✕ on the toolbar button.
 - Keeps a receipt for each site that didn't record your opt-out: the date, the site and its record, exactly as read.
 - Drafts a short, factual complaint to your state's privacy regulator from your receipts. You read it, change it if you like, and send it yourself on the regulator's site.
 - Turn it off for any site with one switch.

@@ -4,7 +4,7 @@
  */
 
 /** The consent records Opt-Out Receipts reads in a page. */
-export const RECORD_SOURCES = ["gpp", "usp", "onetrust", "cookiebot"] as const;
+export const RECORD_SOURCES = ["gpp", "usp", "onetrust", "cookiebot", "shopify"] as const;
 
 /** One consent record. */
 export type RecordSource = (typeof RECORD_SOURCES)[number];
@@ -15,6 +15,7 @@ export const RECORD_SOURCE_NAMES: Readonly<Record<RecordSource, string>> = {
   usp: "US privacy record",
   onetrust: "OneTrust consent cookie",
   cookiebot: "Cookiebot consent",
+  shopify: "Shopify privacy record",
 };
 
 /**

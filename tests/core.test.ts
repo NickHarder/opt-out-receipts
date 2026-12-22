@@ -17,6 +17,7 @@ import {
   readFindings,
   readGpp,
   readOneTrust,
+  readShopify,
   readUsp,
   verdictFrom,
 } from "../src/core/consent-records.ts";
@@ -146,6 +147,26 @@ describe("OneTrust's cookie", () => {
     const cookies = `${consent("isGpcEnabled=0&groups=C0004:1")}; OptanonAlertBoxClosed=2026-12-01T10:00:00.000Z`;
     expect(readOneTrust(cookies, undefined)?.says).toBe("person-chose");
   });
+  it("knows OneTrust closing its own banner, for the signal, from the person closing it", () => {
+    // As NPR's cookies read on a second visit with the signal on, and nothing clicked.
+    const applied =
+      "OptanonAlertBoxClosed=2026-12-22T18:31:41.660Z; OptanonConsent=isGpcEnabled%3D1%26browserGpcFlag%3D1%26groups%3DC0001%3A1%2CC0004%3A0%26intType%3D7";
+    expect(readOneTrust(applied, undefined)?.says).toBe("opted-out");
+    expect(readOneTrust(applied, undefined)?.raw).not.toContain("by you");
+    const ignored = applied
+      .replace("isGpcEnabled%3D1", "isGpcEnabled%3D0")
+      .replace("C0004%3A0", "C0004%3A1");
+    expect(readOneTrust(ignored, undefined)?.says).toBe("not-opted-out");
+  });
+  it("sees the person's Allow All, though the cookie still notes the signal", () => {
+    // As NPR's cookies read after Allow All in its privacy choices, with the signal on.
+    const allowed =
+      "OptanonAlertBoxClosed=2026-12-22T18:32:30.306Z; OptanonConsent=isGpcEnabled%3D1%26browserGpcFlag%3D1%26intType%3D4%26groups%3DC0001%3A1%2CC0004%3A1";
+    expect(readOneTrust(allowed, undefined)?.says).toBe("person-chose");
+    expect(readOneTrust(allowed.replace("C0004%3A1", "C0004%3A0"), undefined)?.says).toBe(
+      "opted-out",
+    );
+  });
   it("falls back to the active groups when no cookie is set", () => {
     expect(readOneTrust("", ",C0001,C0004,")?.says).toBe("not-opted-out");
     expect(readOneTrust("", ",C0001,")).toBeUndefined();
@@ -172,6 +193,32 @@ describe("Cookiebot", () => {
   it("ignores a missing object", () => {
     expect(readCookiebot(undefined)).toBeUndefined();
     expect(readCookiebot({})).toBeUndefined();
+  });
+});
+
+describe("Shopify's privacy record", () => {
+  // The answers live stores gave, with and without the signal.
+  const answer = (allowed: unknown, region: unknown, visitor: unknown) =>
+    readShopify({
+      saleOfDataAllowed: allowed,
+      saleOfDataRegion: region,
+      visitorSaleOfData: visitor,
+    })?.says;
+  it("reads the sale turned off as listened, wherever the store offers it", () => {
+    expect(answer(false, true, "no")).toBe("opted-out");
+    expect(answer(false, false, "no")).toBe("opted-out");
+  });
+  it("reads the sale allowed where the store offers an opt-out as not opted out", () => {
+    expect(answer(true, true, "")).toBe("not-opted-out");
+  });
+  it("counts nothing against a store that offers no opt-out there, or the person's own yes", () => {
+    expect(answer(true, false, "")).toBe("not-applicable");
+    expect(answer(true, true, "yes")).toBe("person-chose");
+  });
+  it("ignores an API that doesn't answer", () => {
+    expect(answer(undefined, true, "")).toBeUndefined();
+    expect(answer(true, undefined, "")).toBeUndefined();
+    expect(readShopify("x")).toBeUndefined();
   });
 });
 
