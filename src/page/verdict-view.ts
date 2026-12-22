@@ -5,17 +5,17 @@
 import { type Finding, RECORD_SOURCE_NAMES, VERDICT_NAMES, type Verdict } from "../core/types.ts";
 import { makeElement } from "./dom.ts";
 
-/** The headline for a site's verdict. */
+/** The headline for a site's verdict, with a hyphen in "opt‑out" that never ends a line. */
 export function verdictHeadline(site: string, verdict: Verdict): string {
   switch (verdict) {
     case "listened":
-      return `${site} recorded your opt-out`;
+      return `${site} has you opted out`;
     case "didnt-listen":
-      return `${site} didn’t record your opt-out`;
+      return `${site} didn’t record your opt‑out`;
     case "you-chose":
-      return `${site} has your own choice on record`;
+      return `${site} has your own choice`;
     case "not-applicable":
-      return `${site} says the opt-out doesn’t apply`;
+      return `${site} says the opt‑out doesn’t apply`;
     default:
       return `No consent record on ${site}`;
   }
@@ -36,7 +36,7 @@ export function verdictReason(verdict: Verdict, findings: readonly Finding[]): s
 }
 
 /** The small symbol of each verdict, beside its words. */
-const VERDICT_SYMBOLS: Readonly<Record<Verdict, string>> = {
+export const VERDICT_SYMBOLS: Readonly<Record<Verdict, string>> = {
   listened: "✓",
   "didnt-listen": "✕",
   "you-chose": "•",

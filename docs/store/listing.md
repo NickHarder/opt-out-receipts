@@ -4,23 +4,23 @@
 
 Opt-Out Receipts
 
-## Summary (112 characters; the manifest's description)
+## Summary (117 characters; the manifest's description)
 
-Tells every site not to sell or share your data, checks which ones listened, and keeps receipts for a complaint.
+Tells sites not to sell your data and keeps a receipt when one doesn’t listen. Nothing about you leaves your browser.
 
 ## Description
 
 Tells every site you visit not to sell or share your data, checks whether each one recorded that, and keeps a receipt when it didn't.
 
-- Sends Global Privacy Control, the opt-out signal that California, Colorado, Connecticut and about a dozen other states say sites must honor. If Chrome already sends it for you, Opt-Out Receipts notices and only checks.
-- A few seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust and Cookiebot) and shows ✓ or ✕ on the toolbar button.
+- Sends Global Privacy Control, the opt-out signal that California, Colorado, Connecticut and several other states say sites must honor. If your browser already sends it, Opt-Out Receipts leaves it alone and checks.
+- About ten seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust and Cookiebot) and shows ✓ or ✕ on the toolbar button.
 - Keeps a receipt for each site that didn't record your opt-out: the date, the site and its record, exactly as read.
 - Drafts a short, factual complaint to your state's privacy regulator from your receipts. You read it, change it if you like, and send it yourself on the regulator's site.
-- Pause it on any site in a click.
+- Turn it off for any site with one switch.
 
 It reports what each site's own record says. It never says a site broke the law, and a choice you made in a site's own banner is never counted against the site. A site can record your opt-out and still track you; Opt-Out Receipts can't see that.
 
-No account, no server, no analytics. Nothing about you leaves your browser.
+No account, no analytics. Nothing about you leaves your browser.
 
 ## Category
 
@@ -38,9 +38,9 @@ consent record honored it, keeping receipts the person can use in a complaint.
   work.
 - **scripting**: to register the scripts that set `navigator.globalPrivacyControl` (the signal's
   script form) and read each site's consent record in the page, on every site but the ones the
-  person paused.
+  person turned it off for.
 - **storage**: keeps the settings and, for sites that have a consent record, the verdict and the
-  receipts, in local storage on the device; and the current tab's check in session memory.
+  receipts, in the browser's local storage for the extension.
 
 ## Remote code
 
@@ -49,9 +49,9 @@ No. Every script and rule is in the package.
 ## Data usage (privacy practices tab)
 
 - Does not collect any of the listed data types. Each site's consent record is read in the page
-  and kept, with the site's name and the date, only in the extension's local storage on the
-  device; it is never synced or transmitted. Sites without a consent record are never written
-  down.
+  and kept, with the site's name and the date, only in the extension's local storage in the
+  browser; it is never synced or transmitted. Sites without a consent record, and Incognito windows, are never
+  written down.
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 

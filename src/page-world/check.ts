@@ -1,26 +1,32 @@
 /**
  * The check, run in the page's own world (where the site's consent tools live): it waits for the
- * page to load, then three and ten seconds later gathers the raw consent records and hands them to
+ * page to load, then three and ten seconds later gathers what the consent tools say and hands it to
  * the extension's content script with a DOM event. It reads; it changes nothing on the page.
  *
  * The page can see and fake this event. That only changes what the extension says about the page
- * itself, and the content script names the site from its own address, never from the event.
+ * itself: the service worker names the site from the address Chrome gives it, never from the event.
  */
-import type { PageObservations } from "../core/consent-records.ts";
+import type { ConsentToolAnswers } from "../core/consent-records.ts";
 
 /** The event the content script listens for. */
-export const OBSERVATIONS_EVENT = "opt-out-receipts:observations";
+export const ANSWERS_EVENT = "opt-out-receipts:answers";
 
 /** When the checks run, in milliseconds after the page loaded. The last one is final. */
 export const CHECK_DELAYS_MILLISECONDS = [3_000, 10_000] as const;
+
+/** How long to wait for a page that never finishes loading before checking it anyway. */
+export const LONGEST_LOAD_MILLISECONDS = 15_000;
 
 /** How long a consent tool's API gets to answer, in milliseconds. */
 const API_TIMEOUT_MILLISECONDS = 1_000;
 
 /** What the event carries, as JSON. */
-export interface ObservationsMessage {
-  readonly observations: PageObservations;
-  readonly chromeSendsSignal: boolean;
+export interface AnswersMessage {
+  readonly answers: ConsentToolAnswers;
+  /** Whether this page was told about the opt-out, by the extension or by the browser. */
+  readonly signalOn: boolean;
+  /** Whether the browser sends the signal itself. */
+  readonly browserSendsSignal: boolean;
   readonly final: boolean;
 }
 
@@ -32,132 +38,130 @@ type PageWindow = Window & {
   Cookiebot?: unknown;
 };
 
-/** A copy of a value with only what JSON keeps, or undefined if it can't be copied. */
-function plainCopy(value: unknown): unknown {
-  try {
-    return JSON.parse(JSON.stringify(value)) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Call a consent tool's callback API, with a time limit; undefined if it has none or fails. */
-function callConsentApi(
-  api: unknown,
-  command: string,
-  extraArguments: unknown[],
-): Promise<unknown> {
+/**
+ * Call a consent tool's callback API, with a time limit; undefined if there is none, it fails or it
+ * never answers. The callback goes after `argumentsBefore`, where each API expects it.
+ */
+function callConsentApi(api: unknown, ...argumentsBefore: unknown[]): Promise<unknown> {
   if (typeof api !== "function") return Promise.resolve(undefined);
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(undefined), API_TIMEOUT_MILLISECONDS);
-    const done = (value: unknown): void => {
+    const answer = (data: unknown, success?: unknown): void => {
       clearTimeout(timer);
-      resolve(value);
+      resolve(success === false ? undefined : data);
     };
     try {
-      const returned = (api as (...parameters: unknown[]) => unknown)(
-        command,
-        (data: unknown, success?: unknown) => done(success === false ? undefined : data),
-        ...extraArguments,
-      );
-      // GPP 1.0 answers "ping" by returning the value as well.
-      if (returned !== undefined && command === "ping") done(returned);
+      const returned = (api as (...parameters: unknown[]) => unknown)(...argumentsBefore, answer);
+      // GPP 1.0 answers "ping" by returning the value.
+      if (typeof returned === "object" && returned !== null) answer(returned);
     } catch {
-      done(undefined);
+      answer(undefined);
     }
   });
 }
 
-/** Call the US Privacy API, whose version comes before its callback. */
-function callUspApi(api: unknown): Promise<unknown> {
-  if (typeof api !== "function") return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(undefined), API_TIMEOUT_MILLISECONDS);
-    try {
-      (api as (...parameters: unknown[]) => unknown)("getUSPData", 1, (data: unknown) => {
-        clearTimeout(timer);
-        resolve(data);
-      });
-    } catch {
-      clearTimeout(timer);
-      resolve(undefined);
-    }
-  });
+/** Whether a value is an object, so its fields can be read. */
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
-/** Gather the raw consent records from the page. */
-export async function gatherObservations(pageWindow: PageWindow): Promise<PageObservations> {
-  const [gppPing, uspData] = await Promise.all([
-    callConsentApi(pageWindow.__gpp, "ping", []),
-    callUspApi(pageWindow.__uspapi),
+/** Ask the page's consent tools what they have on record: only the fields the readers use. */
+export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentToolAnswers> {
+  const [ping, usp] = await Promise.all([
+    callConsentApi(pageWindow.__gpp, "ping"),
+    callConsentApi(pageWindow.__uspapi, "getUSPData", 1),
   ]);
-  const uspString =
-    typeof uspData === "object" && uspData !== null
-      ? (uspData as { uspString?: unknown }).uspString
-      : undefined;
-  const cookiebot = pageWindow.Cookiebot as
-    | { hasResponse?: unknown; consent?: { marketing?: unknown; method?: unknown } }
-    | undefined;
-  let cookies = "";
-  try {
-    cookies = pageWindow.document.cookie;
-  } catch {
-    // A sandboxed page has no cookies to read.
-  }
+  const { Cookiebot: cookiebot, OnetrustActiveGroups: activeGroups } = pageWindow;
+  const cookiebotConsent = isObject(cookiebot) ? cookiebot.consent : undefined;
   return {
-    cookies,
-    ...(gppPing === undefined ? {} : { gppPing: plainCopy(gppPing) }),
-    ...(typeof uspString === "string" ? { uspString } : {}),
-    ...(typeof pageWindow.OnetrustActiveGroups === "string"
-      ? { oneTrustActiveGroups: pageWindow.OnetrustActiveGroups }
+    ...(isObject(ping)
+      ? {
+          gppPing: {
+            signalStatus: ping.signalStatus,
+            gppString: ping.gppString,
+            applicableSections: ping.applicableSections,
+            parsedSections: ping.parsedSections,
+          },
+        }
       : {}),
-    ...(typeof cookiebot === "object" && cookiebot !== null
+    ...(isObject(usp) && typeof usp.uspString === "string" ? { uspString: usp.uspString } : {}),
+    ...(typeof activeGroups === "string" ? { oneTrustActiveGroups: activeGroups } : {}),
+    ...(isObject(cookiebot) && isObject(cookiebotConsent)
       ? {
           cookiebot: {
-            hasResponse: cookiebot.hasResponse === true,
-            consent: {
-              marketing: cookiebot.consent?.marketing,
-              method: cookiebot.consent?.method ?? null,
-            },
+            hasResponse: cookiebot.hasResponse,
+            consent: { marketing: cookiebotConsent.marketing, method: cookiebotConsent.method },
           },
         }
       : {}),
   };
 }
 
-/** Whether Chrome itself sends the signal: its own `navigator.globalPrivacyControl` says true. */
-export function chromeSendsSignal(pageWindow: Window): boolean {
-  const descriptor = Object.getOwnPropertyDescriptor(
+/** Whether the browser itself sends the signal: its own `navigator.globalPrivacyControl` is true. */
+export function browserSendsSignal(pageWindow: Window): boolean {
+  const getter = Object.getOwnPropertyDescriptor(
     (pageWindow as Window & { Navigator: typeof Navigator }).Navigator.prototype,
     "globalPrivacyControl",
-  );
-  const getter = descriptor?.get;
+  )?.get;
   if (getter === undefined || !Function.prototype.toString.call(getter).includes("[native code]")) {
     return false;
   }
   return getter.call(pageWindow.navigator) === true;
 }
 
-/** Run the checks on this page, once it has loaded. */
+/** Hand one message to the content script. */
+function dispatch(pageWindow: Window, message: AnswersMessage): void {
+  let detail: string;
+  try {
+    detail = JSON.stringify(message);
+  } catch {
+    // An answer that can't be copied, such as one that contains itself, is no answer.
+    detail = JSON.stringify({ ...message, answers: {} });
+  }
+  pageWindow.document.dispatchEvent(new CustomEvent(ANSWERS_EVENT, { detail }));
+}
+
+/** Run the checks on this page, once it has loaded. Called at document start. */
 export function startCheck(pageWindow: PageWindow): void {
-  if (pageWindow.top !== pageWindow) return;
-  const chromeSends = chromeSendsSignal(pageWindow);
+  // Read now, before any script of the page can change the answer.
+  const signalOn =
+    (pageWindow.navigator as { globalPrivacyControl?: unknown }).globalPrivacyControl === true;
+  const browserSends = browserSendsSignal(pageWindow);
+  const message = (answers: ConsentToolAnswers, final: boolean): AnswersMessage => ({
+    answers,
+    signalOn,
+    browserSendsSignal: browserSends,
+    final,
+  });
+  let started = false;
   const run = (): void => {
-    CHECK_DELAYS_MILLISECONDS.forEach((delay, index) => {
+    if (started) return;
+    started = true;
+    for (const delay of CHECK_DELAYS_MILLISECONDS) {
+      const final = delay === CHECK_DELAYS_MILLISECONDS.at(-1);
       setTimeout(() => {
-        void gatherObservations(pageWindow).then((observations) => {
-          const message: ObservationsMessage = {
-            observations,
-            chromeSendsSignal: chromeSends,
-            final: index === CHECK_DELAYS_MILLISECONDS.length - 1,
-          };
-          pageWindow.document.dispatchEvent(
-            new CustomEvent(OBSERVATIONS_EVENT, { detail: JSON.stringify(message) }),
-          );
-        });
+        void gatherAnswers(pageWindow).then((answers) =>
+          dispatch(pageWindow, message(answers, final)),
+        );
       }, delay);
-    });
+    }
   };
-  if (pageWindow.document.readyState === "complete") run();
-  else pageWindow.addEventListener("load", run, { once: true });
+  const waitForLoad = (): void => {
+    if (!signalOn) {
+      // With no signal there is nothing the site could have recorded, so nothing is asked.
+      setTimeout(() => dispatch(pageWindow, message({}, true)), 0);
+      return;
+    }
+    if (pageWindow.document.readyState === "complete") {
+      run();
+      return;
+    }
+    pageWindow.addEventListener("load", run, { once: true });
+    setTimeout(run, LONGEST_LOAD_MILLISECONDS);
+  };
+  // A page Chrome loads ahead of time is checked only once the person opens it.
+  const pageDocument = pageWindow.document as Document & { prerendering?: boolean };
+  if (pageDocument.prerendering) {
+    pageDocument.addEventListener("prerenderingchange", waitForLoad, { once: true });
+  } else waitForLoad();
 }

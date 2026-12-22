@@ -40,16 +40,7 @@ export interface Finding {
 /** The verdict for a site, from all its findings. */
 export type Verdict = "listened" | "didnt-listen" | "you-chose" | "not-applicable" | "no-record";
 
-/** Every verdict, in the order the receipts page lists its filters. */
-export const VERDICTS: readonly Verdict[] = [
-  "didnt-listen",
-  "listened",
-  "you-chose",
-  "not-applicable",
-  "no-record",
-];
-
-/** The short names of the verdicts, for filters and badges' titles. */
+/** The short names of the verdicts, for the receipts page. */
 export const VERDICT_NAMES: Readonly<Record<Verdict, string>> = {
   listened: "Listened",
   "didnt-listen": "Didn’t listen",
@@ -60,13 +51,16 @@ export const VERDICT_NAMES: Readonly<Record<Verdict, string>> = {
 
 /** What a page reports after a check. */
 export interface PageCheck {
-  /** The site, as `siteFromHostname` names it. */
-  readonly site: string;
   /** The findings, one per record found. */
   readonly findings: readonly Finding[];
-  /** Whether Chrome itself was already sending the signal. */
-  readonly chromeSendsSignal: boolean;
-  /** Whether the site declares, in `/.well-known/gpc.json`, that it honors the signal. */
+  /** Whether the page was told about the opt-out. With no signal, nothing is read or kept. */
+  readonly signalOn: boolean;
+  /** Whether the browser itself was already sending the signal. */
+  readonly browserSendsSignal: boolean;
+  /**
+   * Whether the site declares, in `/.well-known/gpc.json`, that it honors the signal. Asked only of
+   * a site that didn't listen.
+   */
   readonly declaresSupport: boolean;
   /** Whether this is the last check on the page (taken ten seconds after it loaded). */
   readonly final: boolean;

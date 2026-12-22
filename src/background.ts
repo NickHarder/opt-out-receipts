@@ -1,22 +1,22 @@
 /**
- * The service worker: it keeps the signal in step with the settings (the network rule and the
- * page-world scripts), takes each page's check, shows the verdict on the toolbar icon, and writes
- * final checks into the kept sites. It opens the welcome page once, on install.
+ * The service worker: it keeps the signal in step with the settings (the network rules and the
+ * page-world scripts), takes the checks pages send, shows the verdict on the toolbar icon, and
+ * writes final checks into the kept sites. It opens the welcome page once, on install.
  */
-
-import type { PageCheckMessage } from "./content-script.ts";
 import { verdictFrom } from "./core/consent-records.ts";
-import { pruneSites, recordCheck, siteFromHostname } from "./core/receipts.ts";
-import { isPaused, type Settings } from "./core/settings.ts";
+import { recordCheck, siteFromHostname, sitesToForget } from "./core/receipts.ts";
+import { isPaused, type Settings, settingsFrom } from "./core/settings.ts";
 import { pausedMatchPatterns, signalRules } from "./core/signal-rules.ts";
 import type { PageCheck, Verdict } from "./core/types.ts";
+import { isPageCheckMessage } from "./messages.ts";
 import {
+  forgetSites,
   loadSettings,
+  loadSite,
   loadSites,
+  moveOldStore,
   SETTINGS_KEY,
-  saveSites,
-  type TabState,
-  tabStateKey,
+  saveSite,
 } from "./storage.ts";
 
 /** The ids of the registered scripts. */
@@ -25,21 +25,32 @@ const CONTENT_SCRIPT_ID = "content-script";
 
 /** The badge for each verdict that shows one: its text, colour and words for the title. */
 const BADGES: Partial<Record<Verdict, { text: string; color: string; title: string }>> = {
-  listened: { text: "✓", color: "#1f6f43", title: "recorded your opt-out" },
+  listened: { text: "✓", color: "#1f6f43", title: "has you opted out" },
   "didnt-listen": { text: "✕", color: "#a8322d", title: "didn’t record your opt-out" },
 };
 
-/** Make the network rule and the registered scripts match the settings. */
-async function applySettings(settings: Settings): Promise<void> {
+/** The last piece of work in the queue. */
+let lastInQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Run work after everything queued before it. Tabs finish together and settings change quickly, and
+ * two runs that read, change and write the same thing at once would lose one of the changes.
+ */
+function inQueue(work: () => Promise<void>): void {
+  lastInQueue = lastInQueue.then(work).catch((error: unknown) => {
+    console.warn("Opt-Out Receipts:", error);
+  });
+}
+
+/** Make the network rules and the registered scripts match the settings. */
+async function applySettings(): Promise<void> {
+  const settings = await loadSettings();
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: existing.map((rule) => rule.id),
     addRules: signalRules(settings),
   });
-  const registered = await chrome.scripting.getRegisteredContentScripts();
-  if (registered.length > 0) {
-    await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
-  }
+  await chrome.scripting.unregisterContentScripts();
   const excludeMatches = pausedMatchPatterns(settings);
   const common = {
     matches: ["http://*/*", "https://*/*"],
@@ -59,86 +70,86 @@ async function applySettings(settings: Settings): Promise<void> {
   ]);
 }
 
-/** Show a tab's verdict on the toolbar icon, or clear it. */
-async function showBadge(tabId: number, site: string, verdict: Verdict | undefined): Promise<void> {
-  const settings = await loadSettings();
-  const badge = verdict === undefined || !settings.showBadge ? undefined : BADGES[verdict];
-  await chrome.action.setBadgeText({ tabId, text: badge?.text ?? "" });
-  if (badge) {
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: badge.color });
-    await chrome.action.setBadgeTextColor({ tabId, color: "#ffffff" });
-  }
-  await chrome.action.setTitle({
-    tabId,
-    title: badge ? `Opt-Out Receipts: ${site} ${badge.title}` : "Opt-Out Receipts",
-  });
+/** Forget the sites the settings no longer keep. */
+async function forgetOldSites(): Promise<void> {
+  const { keepDays } = await loadSettings();
+  await forgetSites(sitesToForget(await loadSites(), Date.now(), keepDays));
 }
 
-/** Take a page's check: keep it for the tab, show it, and write a final one into the sites. */
-async function takeCheck(check: PageCheck, tabId: number, pageAddress: string): Promise<void> {
-  // The site is named from the tab's own address, never from what the page said.
-  const site = siteFromHostname(new URL(pageAddress).hostname);
-  const settings = await loadSettings();
-  if (isPaused(settings, site)) return;
-  const trusted: PageCheck = { ...check, site };
-  const verdict = verdictFrom(trusted.findings);
-  const state: TabState = {
-    site,
-    verdict,
-    findings: trusted.findings,
-    chromeSendsSignal: trusted.chromeSendsSignal,
-    declaresSupport: trusted.declaresSupport,
-    final: trusted.final,
-  };
-  await chrome.storage.session.set({ [tabStateKey(tabId)]: state });
-  await showBadge(tabId, site, verdict);
-  if (!trusted.final) return;
-  const now = Date.now();
-  const sites = pruneSites(recordCheck(await loadSites(), trusted, now), now, settings.keepDays);
-  await saveSites(sites);
+/** Show a tab's verdict on the toolbar icon. Chrome clears it when the tab goes to another page. */
+async function showBadge(tabId: number, site: string, verdict: Verdict): Promise<void> {
+  const badge = BADGES[verdict];
+  await Promise.all([
+    chrome.action.setBadgeText({ tabId, text: badge?.text ?? "" }),
+    chrome.action.setTitle({
+      tabId,
+      title: badge ? `Opt-Out Receipts: ${site} ${badge.title}` : "Opt-Out Receipts",
+    }),
+    ...(badge
+      ? [
+          chrome.action.setBadgeBackgroundColor({ tabId, color: badge.color }),
+          chrome.action.setBadgeTextColor({ tabId, color: "#ffffff" }),
+        ]
+      : []),
+  ]);
 }
 
-/** Whether a message is a page check. */
-function isPageCheckMessage(message: unknown): message is PageCheckMessage {
-  return (
-    typeof message === "object" &&
-    message !== null &&
-    (message as { type?: unknown }).type === "page-check" &&
-    typeof (message as { check?: unknown }).check === "object"
+/** Take the badge off every tab, when the person turns it off. */
+async function clearBadges(): Promise<void> {
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(
+    tabs.map(({ id }) => id && chrome.action.setBadgeText({ tabId: id, text: "" })),
   );
 }
 
+/** Take a page's check: show it on its tab, and write a final one into the kept sites. */
+async function takeCheck(check: PageCheck, tab: chrome.tabs.Tab, address: string): Promise<void> {
+  const site = siteFromHostname(new URL(address).hostname);
+  const settings = await loadSettings();
+  if (isPaused(settings, site)) return;
+  if (settings.showBadge && tab.id !== undefined) {
+    // The tab may have closed since.
+    await showBadge(tab.id, site, verdictFrom(check.findings)).catch(() => undefined);
+  }
+  // A private window leaves nothing behind.
+  if (!check.final || tab.incognito) return;
+  const previous = await loadSite(site);
+  const record = recordCheck(previous, site, check, Date.now());
+  if (record === undefined) return;
+  await saveSite(record);
+  if (previous === undefined) await forgetOldSites();
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
-  void loadSettings().then(applySettings);
+  inQueue(moveOldStore);
+  inQueue(applySettings);
   if (details.reason === "install") {
     void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   }
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  void loadSettings().then(applySettings);
+  inQueue(applySettings);
+  inQueue(forgetOldSites);
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && SETTINGS_KEY in changes) {
-    void loadSettings().then(applySettings);
-  }
+  const change = changes[SETTINGS_KEY];
+  if (area !== "local" || change === undefined) return;
+  const before = settingsFrom(change.oldValue);
+  const after = settingsFrom(change.newValue);
+  const signalPart = ({ sendSignal, pausedSites }: Settings): string =>
+    JSON.stringify([sendSignal, pausedSites]);
+  if (signalPart(before) !== signalPart(after)) inQueue(applySettings);
+  if (before.keepDays !== after.keepDays) inQueue(forgetOldSites);
+  if (before.showBadge && !after.showBadge) inQueue(clearBadges);
 });
 
 chrome.runtime.onMessage.addListener((message: unknown, sender) => {
-  const tabId = sender.tab?.id;
-  const address = sender.tab?.url ?? sender.url;
-  if (!isPageCheckMessage(message) || tabId === undefined || address === undefined) return;
+  const { tab, url } = sender;
+  if (!isPageCheckMessage(message) || tab === undefined || url === undefined) return;
   if (sender.frameId !== 0 || sender.id !== chrome.runtime.id) return;
-  void takeCheck(message.check, tabId, address);
-});
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status !== "loading") return;
-  void chrome.storage.session.remove(tabStateKey(tabId));
-  void showBadge(tabId, "", undefined);
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  void chrome.storage.session.remove(tabStateKey(tabId));
+  // The site is named from the address Chrome gives for the page that sent this, never from what
+  // the page said or from the tab, which may have gone on to another site.
+  inQueue(() => takeCheck(message.check, tab, url));
 });
