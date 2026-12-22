@@ -86,8 +86,8 @@ extension makes requests of its own.
 | `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." Four facts: no account, no analytics, receipts stay in the browser, the person sends every complaint. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in indigo. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in indigo: icon, name, "An extension by Nick Harder" and a verdict from the popup. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the family's blade cutting the privacy form in two as a site's verdict flies in ("Opt out. Get the receipt."), then a site that listened, the complaint up close, the states that count the signal as an opt-out, the end card. |
-| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the cut, both verdicts, the end card. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music, one shop all the way through: "You tell a shop: Don't sell my data.", "Did it listen? You can't tell.", "Opt-Out Receipts checks for you." (the family's blade cuts the question mark in two), "This one didn't. You get a receipt.", the end card. |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: what you tell the shop, "Opt-Out Receipts checks if it listened.", the verdict, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
 The verdicts, the receipt's record and the complaint in the pictures are what the extension itself
