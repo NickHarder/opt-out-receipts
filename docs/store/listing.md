@@ -48,10 +48,19 @@ No. Every script and rule is in the package.
 
 ## Data usage (privacy practices tab)
 
-- Does not collect any of the listed data types. Each site's consent record is read in the page
-  and kept, with the site's name and the date, only in the extension's local storage in the
-  browser; it is never synced or transmitted. Sites without a consent record, and Incognito
-  windows, are never written down.
+Chrome asks for data that is read or kept to be disclosed even when it never leaves the browser, so
+tick these three. None of it is sent anywhere: it is kept only in the extension's local storage, and
+never synced.
+
+- **Website content**: each site's own consent record, as read. It is kept for sites that have one.
+- **Web history**: the names of those sites, with the dates of their checks and receipts, and the
+  sites the person turned the extension off for. Sites without a consent record, and checks
+  made in Incognito windows, are never written down.
+- **Location**: only the US state the person picks for a complaint, kept so it is picked next time.
+  The extension never works out where the person is.
+
+Leave the rest unticked. The complaint draft is not kept: it is copied when the person asks.
+
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 
