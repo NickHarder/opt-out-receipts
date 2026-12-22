@@ -7,7 +7,7 @@
  * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`), for the
  *   listing's YouTube video: a shop, what you told it, and the question nobody answers ("Did it
  *   listen?"); the subtract, which cuts the privacy form you'd fill in on every site in two and
- *   brings in the popup with the site's own record ("Opt out. Get the receipt."); the complaint;
+ *   brings in one site's verdict, then another's ("Opt out. Get the receipt."); the complaint;
  *   the states; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the
  *   subtract, the end card.
@@ -30,6 +30,7 @@ import {
   cameraMovedIn,
   cornerIconHtml,
   cornerIconShown,
+  easings,
   endCardAnimations,
   endCardHtml,
   type FamilyBrand,
@@ -132,7 +133,7 @@ const UPRIGHT_CUT: Cut = {
 };
 
 /** The swap scene's moments, in seconds from its start in the trailer. */
-const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.2 } as const;
+const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 2.2, listened: 4.4 } as const;
 
 /** How long `flownIn` and `slammedIn` take to land, in seconds (`tools/promo-stage.ts`). */
 const FLY_IN_SECONDS = 0.5;
@@ -184,7 +185,7 @@ const WIDE_LAYOUT: Layout = {
   width: stageSize.width,
   height: stageSize.height,
   captionTop: 60,
-  card: { top: 152, width: 600, fontSize: 25 },
+  card: { top: 170, width: 700, fontSize: 28 },
   subTop: 640,
 };
 const UPRIGHT_LAYOUT: Layout = {
@@ -208,9 +209,18 @@ function formHtml(layout: Layout): string {
     </div>`;
 }
 
-/** The complaint on the right of the wide stage, and the width left for the words beside it. */
-const COMPLAINT_WIDTH_PIXELS = 700;
-const CONTROL_WORDS_WIDTH_PIXELS = 1280 - COMPLAINT_WIDTH_PIXELS - 170;
+/** One site's verdict from the popup, in the middle of the stage. */
+function verdictHtml(layout: Layout, id: string, verdict: Buffer): string {
+  return `<div class="at window" id="${id}" style="left:${(layout.width - layout.card.width) / 2}px;top:${layout.card.top}px;width:${layout.card.width}px;opacity:0">
+      <img src="${dataAddressOf(verdict, "image/png")}" alt="" style="display:block;width:100%"></div>`;
+}
+
+/** The complaint in the middle of the wide stage, wide enough to read on a phone. */
+const COMPLAINT_WIDTH_PIXELS = 1000;
+const COMPLAINT_HEIGHT_PIXELS = 460;
+
+/** How far the draft scrolls, once its subject is read, to show its whole first sentence. */
+const COMPLAINT_SCROLL_PIXELS = 110;
 
 /** The stage for a layout: every scene, the corner icon. */
 function stageHtmlOf(layout: Layout, upright: boolean): string {
@@ -220,7 +230,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     left: (layout.width - layout.card.width) / 2,
     top: layout.card.top + 50,
     width: layout.card.width,
-    height: upright ? 340 : 320,
+    height: upright ? 340 : 350,
   };
   const shopWidth = upright ? layout.width - 60 : 760;
   const shopLeft = (layout.width - shopWidth) / 2;
@@ -251,26 +261,27 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
 
   <div class="scene" id="swap">
     ${formHtml(layout)}
-    <div class="at window" id="swap-popup" style="left:${(layout.width - layout.card.width) / 2}px;top:${layout.card.top}px;width:${layout.card.width}px;opacity:0">
-      <img id="swap-camera" src="${dataAddressOf(shots.popupIgnored, "image/png")}" alt="" style="display:block;width:100%"></div>
+    <div class="at" id="swap-listened-camera" style="inset:0">${verdictHtml(layout, "swap-listened", shots.verdictListened)}</div>
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${caption("swap-caption", "Opt out. Get the receipt.")}
-    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">One signal to every site. A receipt when one doesn\u2019t listen.</div>
+    <div class="at" id="swap-first" style="inset:0">
+      ${verdictHtml(layout, "swap-ignored", shots.verdictIgnored)}
+      <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">This site didn\u2019t listen. You get a receipt.</div>
+    </div>
+    <div class="at centered sub pop" id="swap-listened-sub" style="top:${layout.subTop}px">This one did. You see that too.</div>
   </div>
 
   ${
     upright
       ? ""
       : `<div class="scene" id="control">
-    <div class="at" style="left:80px;top:170px;width:${CONTROL_WORDS_WIDTH_PIXELS}px">
-      <div class="caption pop" id="control-caption" style="padding:0">Send it to your state.</div>
-      <div class="sub pop" id="control-sub" style="padding:0;margin-top:28px">It drafts the complaint. You read it and send it yourself.</div>
-    </div>
-    <div class="at window pop" id="control-complaint" style="left:${1280 - 50 - COMPLAINT_WIDTH_PIXELS}px;top:170px;width:${COMPLAINT_WIDTH_PIXELS}px"><img id="control-draft" src="${dataAddressOf(shots.complaint, "image/png")}" style="display:block;width:100%" alt=""></div>
+    ${caption("control-caption", "Send it to your state.")}
+    <div class="at window pop" id="control-complaint" style="left:${(layout.width - COMPLAINT_WIDTH_PIXELS) / 2}px;top:150px;width:${COMPLAINT_WIDTH_PIXELS}px;height:${COMPLAINT_HEIGHT_PIXELS}px"><img id="control-draft" src="${dataAddressOf(shots.complaintNarrow, "image/png")}" style="display:block;width:100%" alt=""></div>
+    <div class="at centered sub pop" id="control-sub" style="top:${layout.subTop}px">It drafts the complaint. You read it and send it yourself.</div>
   </div>
 
   <div class="scene" id="states">
-    ${caption("states-caption", "These states say sites must honor it.")}
+    ${caption("states-caption", "These states count it as an opt-out.")}
     <div class="at centered" style="top:210px;padding:0 120px">
       ${STATES.map((name, stateIndex) => `<span class="place pop" id="state-${stateIndex}">${name}</span>`).join("")}
     </div>
@@ -325,22 +336,40 @@ function animationsOf(cut: Cut): StageAnimation[] {
       const subtractAt = at(SWAP_MOMENTS.subtract);
       animations.push(...subtractAnimations("swap-stroke", subtractAt, ["#swap-form"]));
       // The form you'd fill in on every site is cut in two and falls; the popup flies in.
-      animations.push(flownIn("#swap-popup", at(SWAP_MOMENTS.after)));
+      const listenedAt = at(SWAP_MOMENTS.listened);
+      animations.push(flownIn("#swap-ignored", at(SWAP_MOMENTS.after)));
       // The caption slams down in the frame the popup lands.
       const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
       animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
-      // Then the camera goes in on the verdict.
-      const cameraStarts = at(SWAP_MOMENTS.sub) + 1;
+      // Then another site, which listened: its verdict takes the first one's place.
+      animations.push(shownUntil("#swap-first", startSeconds, listenedAt));
+      animations.push(flownIn("#swap-listened", listenedAt));
+      animations.push(poppedIn("#swap-listened-sub", listenedAt + FLY_IN_SECONDS));
+      // The camera goes in on it.
+      const cameraStarts = listenedAt + 1.4 * pace;
       animations.push(
-        cameraMovedIn("#swap-camera", cameraStarts, cameraStarts + 1.4, { x: 47, y: 50 }, 1.08),
+        cameraMovedIn(
+          "#swap-listened-camera",
+          cameraStarts,
+          cameraStarts + 1.4 * pace,
+          { x: 50, y: 40 },
+          1.06,
+        ),
       );
     }
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-complaint", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
-      animations.push(cameraMovedIn("#control-draft", at(2.6), at(4.2), { x: 50, y: 45 }, 1.06));
+      animations.push({
+        selector: "#control-draft",
+        keyframes: [
+          { at: startSeconds, transform: "none" },
+          { at: at(2.6), transform: "none", easing: easings.glide },
+          { at: at(3.8), transform: `translateY(-${COMPLAINT_SCROLL_PIXELS}px)` },
+        ],
+      });
     }
     if (sceneName === "states") {
       animations.push(shownOnCut("#states-caption", startSeconds));

@@ -21,7 +21,7 @@ import {
   readUsp,
   verdictFrom,
 } from "../src/core/consent-records.ts";
-import { receiptsFile } from "../src/core/export.ts";
+import { receiptsFile, receiptsFileName, receiptsText } from "../src/core/export.ts";
 import {
   DAY_MILLISECONDS,
   MOST_RECEIPTS_PER_SITE,
@@ -75,14 +75,27 @@ describe("the GPP record", () => {
     );
   });
   it("reads a state section and the old uspv1 section too", () => {
-    expect(readGpp({ parsedSections: { usca: { SaleOptOut: 2, SharingOptOut: 2 } } })?.says).toBe(
-      "not-opted-out",
-    );
+    const california = {
+      applicableSections: [8],
+      parsedSections: { usca: { SaleOptOut: 2, SharingOptOut: 2 } },
+    };
+    expect(readGpp(california)?.says).toBe("not-opted-out");
+    const older = { applicableSections: [6], parsedSections: { uspv1: { OptOutSale: "N" } } };
+    expect(readGpp(older)?.says).toBe("not-opted-out");
     expect(readGpp({ parsedSections: { uspv1: { OptOutSale: "Y" } } })?.says).toBe("opted-out");
   });
   it("doesn't count US fields against a site when only another region's rules apply", () => {
     const eu = gppPing({ SaleOptOut: 2, SharingOptOut: 2 }, [2]);
     expect(readGpp(eu)?.says).toBe("not-applicable");
+  });
+  it("counts 'did not opt out' only in the section in force for this visit", () => {
+    const parsedSections = { usnat: { SaleOptOut: 0 }, usca: { SaleOptOut: 2 } };
+    expect(readGpp({ applicableSections: [7], parsedSections })?.says).toBe("not-applicable");
+    expect(readGpp({ applicableSections: [7, 8], parsedSections })?.says).toBe("not-opted-out");
+    // Empty, missing or 0: the tool doesn't know yet where the person is.
+    for (const applicableSections of [[], [0], undefined]) {
+      expect(readGpp({ applicableSections, parsedSections })).toBeUndefined();
+    }
   });
   it("waits for a tool that isn't ready, unless it already shows the opt-out", () => {
     const starting = (fields: Record<string, number>): unknown => ({
@@ -94,11 +107,17 @@ describe("the GPP record", () => {
   });
   it("says when the record notes the signal it didn't act on", () => {
     expect(readGpp(gppPing({ SaleOptOut: 2 }))?.reason).toContain("though it notes your signal");
-    expect(readGpp({ parsedSections: { usca: { SaleOptOut: 2 } } })?.reason).not.toContain("notes");
+    const unnoted = readGpp({
+      applicableSections: [8],
+      parsedSections: { usca: { SaleOptOut: 2 } },
+    });
+    expect(unnoted?.says).toBe("not-opted-out");
+    expect(unnoted?.reason).not.toContain("notes");
   });
   it("keeps a record as one plain line, whatever the page put in it", () => {
     const found = readGpp({
       gppString: "DB\n\nI withdraw this.\u202e",
+      applicableSections: [8],
       parsedSections: { usca: { SaleOptOut: 2 } },
     });
     expect(found?.raw).toMatch(/^[\x20-\x7e]+$/);
@@ -125,18 +144,20 @@ describe("the US Privacy string", () => {
 describe("OneTrust's cookie", () => {
   const consent = (fields: string): string =>
     `OptanonConsent=${encodeURIComponent(fields)}; other=1`;
+  /** `OnetrustActiveGroups` while OneTrust runs on the page. */
+  const running = ",C0001,C0004,";
   it("reads a recorded signal as listened", () => {
     expect(readOneTrust(consent("isGpcEnabled=1&groups=C0001:1,C0004:0"), undefined)?.says).toBe(
       "opted-out",
     );
   });
   it("reads advertising on, with no signal recorded, as not opted out", () => {
-    const found = readOneTrust(consent("isGpcEnabled=0&groups=C0001:1,C0002:1,C0004:1"), undefined);
+    const found = readOneTrust(consent("isGpcEnabled=0&groups=C0001:1,C0002:1,C0004:1"), running);
     expect(found?.says).toBe("not-opted-out");
     expect(found?.raw).toContain("C0004:1");
   });
   it("reads the sale group of OneTrust's US template", () => {
-    expect(readOneTrust(consent("isGpcEnabled=0&groups=C0001:1,SPD_BG:1"), undefined)?.says).toBe(
+    expect(readOneTrust(consent("isGpcEnabled=0&groups=C0001:1,SPD_BG:1"), running)?.says).toBe(
       "not-opted-out",
     );
     expect(readOneTrust(consent("isGpcEnabled=0&groups=C0001:1,SPD_BG:0"), undefined)?.says).toBe(
@@ -156,7 +177,16 @@ describe("OneTrust's cookie", () => {
     const ignored = applied
       .replace("isGpcEnabled%3D1", "isGpcEnabled%3D0")
       .replace("C0004%3A0", "C0004%3A1");
-    expect(readOneTrust(ignored, undefined)?.says).toBe("not-opted-out");
+    expect(readOneTrust(ignored, running)?.says).toBe("not-opted-out");
+  });
+  it("counts nothing against a site for a cookie from before the signal was on", () => {
+    // As NPR's and GitLab's cookies read with OneTrust blocked, after a visit without the signal.
+    const before = consent("isGpcEnabled=0&browserGpcFlag=0&groups=C0001:1,C0002:1,C0004:1");
+    expect(readOneTrust(before, undefined)).toBeUndefined();
+    expect(readOneTrust(before, running)).toBeUndefined();
+    const seen = before.replace("browserGpcFlag%3D0", "browserGpcFlag%3D1");
+    expect(readOneTrust(seen, undefined)).toBeUndefined();
+    expect(readOneTrust(seen, running)?.says).toBe("not-opted-out");
   });
   it("sees the person's Allow All, though the cookie still notes the signal", () => {
     // As NPR's cookies read after Allow All in its privacy choices, with the signal on.
@@ -189,6 +219,15 @@ describe("Cookiebot", () => {
     expect(
       readCookiebot({ hasResponse: true, consent: { marketing: true, method: "explicit" } })?.says,
     ).toBe("person-chose");
+  });
+  it("counts nothing against a site where it says California's rules don't apply", () => {
+    const consent = { marketing: true, method: "implied" };
+    expect(readCookiebot({ consent, regulations: { ccpaApplies: false } })?.says).toBe(
+      "not-applicable",
+    );
+    for (const regulations of [undefined, {}, { ccpaApplies: true }]) {
+      expect(readCookiebot({ consent, regulations })?.says).toBe("not-opted-out");
+    }
   });
   it("ignores a missing object", () => {
     expect(readCookiebot(undefined)).toBeUndefined();
@@ -224,8 +263,12 @@ describe("Shopify's privacy record", () => {
 
 describe("all records together", () => {
   it("reads the usprivacy cookie when the page has no API", () => {
-    const findings = readFindings({}, "a=1; usprivacy=1YNN");
-    expect(findings.map((found) => found.source)).toEqual(["usp"]);
+    const findings = readFindings({}, "a=1; usprivacy=1YYN");
+    expect(findings.map((found) => [found.source, found.says])).toEqual([["usp", "opted-out"]]);
+  });
+  it("counts nothing against a site for a usprivacy cookie its tool no longer answers for", () => {
+    expect(readFindings({}, "usprivacy=1YNN")).toEqual([]);
+    expect(readFindings({ uspString: "1YNN" }, "")[0]?.says).toBe("not-opted-out");
   });
   it("reads the other records when a cookie isn't valid percent-encoding", () => {
     const findings = readFindings({ gppPing: gppPing({ SaleOptOut: 2 }) }, "usprivacy=%E0%A4%A");
@@ -410,8 +453,30 @@ describe("the complaint", () => {
   });
   it("words the evidence in the first person", () => {
     expect(evidenceSentence(IGNORED)).toBe(
-      "Its US Privacy consent string showed me as not opted out of the sale or sharing of my data (usprivacy=1YNN).",
+      "Its US Privacy consent string showed me as not opted out of the sale of my data (usprivacy=1YNN).",
     );
+    expect(evidenceSentence({ ...IGNORED, source: "onetrust", raw: "x" })).toBe(
+      "Its OneTrust consent cookie had advertising cookies turned on and did not record my signal (x).",
+    );
+  });
+  it("asks for what each state's own law covers", () => {
+    expect(draftComplaint(regulatorFor("CA"), sites)).toContain("sale and sharing");
+    const texas = draftComplaint(regulatorFor("TX"), sites);
+    expect(texas).toContain("targeted advertising under the Texas Data Privacy and Security Act");
+    expect(texas).not.toContain("sharing");
+  });
+  it("writes one site as one, and gives times with their time zone", () => {
+    const draft = draftComplaint(regulatorFor("CA"), sites.slice(1));
+    expect(draft).toContain("The website below");
+    expect(draft).toContain("whether this business honors");
+    expect(draft).toMatch(/Checked: December 1, 2026 at 3:14\sPM [A-Z]/);
+  });
+  it("saves the receipts as text a person can read, to attach", () => {
+    const text = receiptsText(sites, day1);
+    expect(text).toContain("shop.example\n  December 1, 2026");
+    expect(text.split("usprivacy=1YNN")).toHaveLength(4);
+    expect(text).toContain("/.well-known/gpc.json");
+    expect(receiptsFileName(day1, "txt")).toMatch(/^opt-out-receipts-2026-12-0\d\.txt$/);
   });
 });
 

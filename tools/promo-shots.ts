@@ -84,10 +84,15 @@ export interface Shots {
   /** The popup down to its verdict, over the ignoring shop and over the honoring one, 320 wide. */
   readonly popupIgnored: Buffer;
   readonly popupListened: Buffer;
+  /** Only the verdict of each popup, down to its receipt link, 320 wide. */
+  readonly verdictIgnored: Buffer;
+  readonly verdictListened: Buffer;
   /** The receipts page from its summary to the ignoring shop's open evidence. */
   readonly receipts: Buffer;
   /** The complaint page, California picked: the subject and the draft's first lines. */
   readonly complaint: Buffer;
+  /** The same in a window 520 wide, down past the end of the draft's first sentence, for a video. */
+  readonly complaintNarrow: Buffer;
 }
 
 /** Wait for a tab's final check, which runs ten seconds after load. */
@@ -161,7 +166,7 @@ export async function takeShots(): Promise<Shots> {
     await shopPageView.bringToFront();
     const shop = await shopPageView.screenshot();
 
-    const popupOf = async (host: string): Promise<Buffer> => {
+    const popupOf = async (host: string): Promise<{ popup: Buffer; verdict: Buffer }> => {
       const popupPage = await context.newPage();
       await popupPage.setViewportSize({ width: 320, height: 500 });
       await popupPage.goto(
@@ -172,12 +177,18 @@ export async function takeShots(): Promise<Shots> {
       const box = await receiptLink.boundingBox();
       if (box === null) throw new Error("the popup shows no receipt link");
       const height = Math.round(box.y + box.height + 14);
-      const picture = await popupPage.screenshot({ clip: { x: 0, y: 0, width: 320, height } });
+      const popup = await popupPage.screenshot({ clip: { x: 0, y: 0, width: 320, height } });
+      const section = await popupPage.locator("section", { hasText: "See the" }).boundingBox();
+      if (section === null) throw new Error("the popup shows no verdict");
+      const top = Math.ceil(section.y) + 1;
+      const verdict = await popupPage.screenshot({
+        clip: { x: 0, y: top, width: 320, height: height - top },
+      });
       await popupPage.close();
-      return picture;
+      return { popup, verdict };
     };
-    const popupIgnored = await popupOf(IGNORING_SHOP.host);
-    const popupListened = await popupOf(HONORING_SHOP.host);
+    const ignored = await popupOf(IGNORING_SHOP.host);
+    const listened = await popupOf(HONORING_SHOP.host);
 
     const receiptsPage = await context.newPage();
     await receiptsPage.setViewportSize({ width: 640, height: 900 });
@@ -209,7 +220,23 @@ export async function takeShots(): Promise<Shots> {
     const complaint = await receiptsPage.screenshot({
       clip: { x: 0, y: subjectBox.y - 14, width: 560, height: 300 },
     });
-    return { shop, popupIgnored, popupListened, receipts, complaint };
+    await receiptsPage.setViewportSize({ width: 520, height: 1800 });
+    await receiptsPage.waitForTimeout(200);
+    const narrowBox = await receiptsPage.getByText("Subject", { exact: true }).boundingBox();
+    if (narrowBox === null) throw new Error("the complaint page has no subject");
+    const complaintNarrow = await receiptsPage.screenshot({
+      clip: { x: 0, y: narrowBox.y - 10, width: 520, height: 300 },
+    });
+    return {
+      shop,
+      popupIgnored: ignored.popup,
+      popupListened: listened.popup,
+      verdictIgnored: ignored.verdict,
+      verdictListened: listened.verdict,
+      receipts,
+      complaint,
+      complaintNarrow,
+    };
   } finally {
     await context.close();
     await new Promise((resolve) => server.close(resolve));

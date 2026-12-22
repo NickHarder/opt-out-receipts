@@ -21,7 +21,10 @@ export function verdictHeadline(site: string, verdict: Verdict): string {
   }
 }
 
-/** The one line under the headline: the reason from the deciding record. */
+/** The records that don't say who set them: the site, or the person in its cookie banner. */
+const RECORDS_WITHOUT_AUTHOR: ReadonlySet<Finding["source"]> = new Set(["gpp", "usp"]);
+
+/** The words under the headline: the reason from the deciding record, and what it can't tell. */
 export function verdictReason(verdict: Verdict, findings: readonly Finding[]): string {
   const deciding: Partial<Record<Verdict, Finding["says"]>> = {
     listened: "opted-out",
@@ -31,8 +34,11 @@ export function verdictReason(verdict: Verdict, findings: readonly Finding[]): s
   };
   const says = deciding[verdict];
   const found = findings.find((item) => item.says === says);
+  if (found && says === "not-opted-out" && RECORDS_WITHOUT_AUTHOR.has(found.source)) {
+    return `${found.reason} If you accepted its cookies, that may be why.`;
+  }
   if (found) return found.reason;
-  return "There’s nothing to check here. Most small sites have no consent record.";
+  return "Nothing to check. That’s normal on small sites, or if an ad blocker stops the site’s consent tool.";
 }
 
 /** The small symbol of each verdict, beside its words. */

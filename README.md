@@ -20,7 +20,8 @@ project's docs.
   into findings and a verdict: **listened**, **didn't listen**, **you chose** (the person answered
   the site's banner), **doesn't apply**, or **no record**. A record that shows the opt-out always
   wins, so a site is never said to have ignored the signal while any of its own records shows it
-  listened. "Didn't listen" waits for the second check, since many tools are still starting at the
+  listened. A cookie left from before the signal was on, by a tool that an ad blocker now stops,
+  is never counted against a site. "Didn't listen" waits for the second check, since many tools are still starting at the
   first, and nothing is checked when no signal was sent. Such a site is then asked for its
   `/.well-known/gpc.json`, to see whether it says it honors the signal.
 - **Quiet by default.** A page keeps its own check for the popup to ask for, and wakes the service
@@ -34,7 +35,8 @@ project's docs.
 - **Complaint** (`complaint.html`). Pick a state and the sites; the extension drafts a short,
   factual complaint quoting each record, copies it and opens the regulator's complaint page
   (CalPrivacy for California, nine other states' regulators, or a finder for any other state;
-  `REGULATORS` in `src/core/complaint.ts`). It never sends anything.
+  `REGULATORS` in `src/core/complaint.ts`). The receipts can be saved as plain text to attach. It
+  never sends anything.
 
 Not built yet: watching which ad trackers a page still loads after the opt-out; records kept only
 on a site's server; Firefox.

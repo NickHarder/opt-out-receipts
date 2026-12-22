@@ -166,7 +166,7 @@ async function main(): Promise<void> {
       await drawImage(
         page,
         marqueeTileSizeInPixels,
-        marqueeTilePage(fontFaceCss, member, popupPicture(shots.popupIgnored, 620)),
+        marqueeTilePage(fontFaceCss, member, popupPicture(shots.verdictIgnored, 620)),
       ),
     );
   } finally {

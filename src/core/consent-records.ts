@@ -45,8 +45,31 @@ const GPP_OPT_OUT_FIELDS: readonly string[] = [
   "TargetedAdvertisingOptOut",
 ];
 
-/** The GPP section numbers of the US national and state sections: 6 (`uspv1`) and up. */
-const FIRST_US_GPP_SECTION = 6;
+/** The GPP's US sections, by the number `applicableSections` names them with. */
+const US_GPP_SECTIONS: ReadonlyMap<number, string> = new Map([
+  [6, "uspv1"],
+  [7, "usnat"],
+  [8, "usca"],
+  [9, "usva"],
+  [10, "usco"],
+  [11, "usut"],
+  [12, "usct"],
+  [13, "usfl"],
+  [14, "usmt"],
+  [15, "usor"],
+  [16, "ustx"],
+  [17, "usde"],
+  [18, "usia"],
+  [19, "usne"],
+  [20, "usnh"],
+  [21, "usnj"],
+  [22, "ustn"],
+  [23, "usmn"],
+  [24, "usmd"],
+  [25, "usin"],
+  [26, "usky"],
+  [27, "usri"],
+]);
 
 /** OneTrust's `intType` when the last change was the signal's, not the person's. */
 const ONETRUST_SIGNAL_INTERACTION = "7";
@@ -107,7 +130,22 @@ function sectionFields(section: unknown): Record<string, unknown> {
   return isRecord(section) ? section : {};
 }
 
-/** Read the GPP `ping` answer: its US sections' opt-out fields. */
+/** What one US section of a GPP record says of each kind of opt-out: 0, 1 or 2, as the fields do. */
+function sectionOptOuts(name: string, fields: Record<string, unknown>): number[] {
+  if (name === "uspv1") {
+    const optOutSale = String(fields.OptOutSale ?? "").toUpperCase();
+    return optOutSale === "Y" ? [1] : optOutSale === "N" ? [2] : optOutSale === "-" ? [0] : [];
+  }
+  return GPP_OPT_OUT_FIELDS.map((field) => fields[field]).filter(
+    (value): value is number => typeof value === "number",
+  );
+}
+
+/**
+ * Read the GPP `ping` answer: its US sections' opt-out fields. An opt-out counts in any of them. "Did
+ * not opt out" counts only in a section the tool names as in force for this visit: a tool may fill in
+ * the others too, and names none until it knows where the person is.
+ */
 export function readGpp(ping: unknown): Finding | undefined {
   if (!isRecord(ping)) return undefined;
   const gppString = typeof ping.gppString === "string" ? ping.gppString : "";
@@ -116,28 +154,18 @@ export function readGpp(ping: unknown): Finding | undefined {
   const applicable: unknown[] = Array.isArray(ping.applicableSections)
     ? ping.applicableSections
     : [];
-  const usRulesApply =
-    applicable.length === 0 ||
-    applicable.some((section) => typeof section === "number" && section >= FIRST_US_GPP_SECTION);
+  const inForce = new Set(applicable.map((id) => US_GPP_SECTIONS.get(Number(id))));
   const values: number[] = [];
+  const valuesInForce: number[] = [];
   let signalNoted = false;
-  let usSectionFound = false;
   for (const [name, section] of Object.entries(parsedSections)) {
-    const fields = sectionFields(section);
-    if (name === "uspv1") {
-      const optOutSale = String(fields.OptOutSale ?? "").toUpperCase();
-      if (optOutSale === "Y") values.push(1);
-      if (optOutSale === "N") values.push(2);
-      usSectionFound = true;
-      continue;
-    }
     if (!name.startsWith("us")) continue;
-    usSectionFound = true;
+    const fields = sectionFields(section);
+    const optOuts = sectionOptOuts(name, fields);
+    values.push(...optOuts);
+    if (!inForce.has(name)) continue;
+    valuesInForce.push(...optOuts);
     if (fields.Gpc === true) signalNoted = true;
-    for (const field of GPP_OPT_OUT_FIELDS) {
-      const value = fields[field];
-      if (typeof value === "number") values.push(value);
-    }
   }
   if (values.includes(1)) {
     return finding(
@@ -149,7 +177,7 @@ export function readGpp(ping: unknown): Finding | undefined {
   }
   // Until the tool says it is ready, its record is a placeholder.
   if (ping.signalStatus === "not ready") return undefined;
-  if (usRulesApply && values.includes(2)) {
+  if (valuesInForce.includes(2)) {
     return finding(
       "gpp",
       "not-opted-out",
@@ -157,7 +185,10 @@ export function readGpp(ping: unknown): Finding | undefined {
       raw,
     );
   }
-  if (usSectionFound || applicable.includes(-1) || Object.keys(parsedSections).length > 0) {
+  const onlyOtherRules =
+    applicable.length > 0 &&
+    applicable.every((id) => typeof id === "number" && id !== 0 && !US_GPP_SECTIONS.has(id));
+  if (valuesInForce.length > 0 || onlyOtherRules) {
     return finding(
       "gpp",
       "not-applicable",
@@ -204,10 +235,12 @@ function oneTrustGroups(groupsField: string): Map<string, boolean> {
 }
 
 /**
- * Read OneTrust's consent cookie, or its active groups when no cookie is set yet. Two things it does
- * that its field names don't say, as seen on live sites: it marks its banner closed by itself when
- * it applies the signal (`intType` is then 7), and it goes on noting the signal after the person
- * turns the cookies back on.
+ * Read OneTrust's consent cookie, or its active groups when no cookie is set yet. Three things it
+ * does that its field names don't say, as seen on live sites: it marks its banner closed by itself
+ * when it applies the signal (`intType` is then 7); it goes on noting the signal after the person
+ * turns the cookies back on; and its cookie outlives it, so when an ad blocker keeps the tool from
+ * loading, a cookie from before the signal was on is still there. So the cookie counts against the
+ * site only while the tool runs (it then has active groups) and has seen the signal since.
  */
 export function readOneTrust(
   cookieText: string,
@@ -227,6 +260,7 @@ export function readOneTrust(
     const groups = oneTrustGroups(fields.get("groups") ?? "");
     const saleGroups = ONETRUST_SALE_GROUPS.filter((id) => groups.has(id));
     const saleOn = saleGroups.some((id) => groups.get(id) === true);
+    const outOfDate = activeGroups === undefined || fields.get("browserGpcFlag") === "0";
     if (personChose && (saleOn || !signalNoted)) {
       return finding(
         "onetrust",
@@ -244,6 +278,7 @@ export function readOneTrust(
       );
     }
     if (saleOn) {
+      if (outOfDate) return undefined;
       return finding(
         "onetrust",
         "not-opted-out",
@@ -280,7 +315,10 @@ export function readCookiebot(cookiebot: unknown): Finding | undefined {
   if (!isRecord(cookiebot) || !isRecord(cookiebot.consent)) return undefined;
   const consent = cookiebot.consent;
   const method = typeof consent.method === "string" ? consent.method : "none";
-  const raw = `Cookiebot.consent: marketing=${String(consent.marketing)}; method=${method}`;
+  const californiaRules = isRecord(cookiebot.regulations)
+    ? cookiebot.regulations.ccpaApplies
+    : undefined;
+  const raw = `Cookiebot.consent: marketing=${String(consent.marketing)}; method=${method}${typeof californiaRules === "boolean" ? `; ccpaApplies=${californiaRules}` : ""}`;
   if (cookiebot.hasResponse === true && method === "explicit") {
     return finding(
       "cookiebot",
@@ -294,6 +332,14 @@ export function readCookiebot(cookiebot: unknown): Finding | undefined {
       "cookiebot",
       "opted-out",
       "Its Cookiebot consent has marketing turned off.",
+      raw,
+    );
+  }
+  if (consent.marketing === true && californiaRules === false) {
+    return finding(
+      "cookiebot",
+      "not-applicable",
+      "Its Cookiebot consent says US opt-out rules don’t apply to this visit.",
       raw,
     );
   }
@@ -350,16 +396,22 @@ export function readShopify(answer: unknown): Finding | undefined {
   );
 }
 
+/**
+ * Read the `usprivacy` cookie of a page whose consent tool doesn't answer. The cookie may be from
+ * before the signal was on, left by a tool that an ad blocker now stops, so it can show an opt-out
+ * but never count against the site.
+ */
+function readUspCookie(cookieText: string): Finding | undefined {
+  const found = readUsp(decodedCookie(cookiesByName(cookieText).get("usprivacy") ?? ""));
+  return found?.says === "not-opted-out" ? undefined : found;
+}
+
 /** Every record found in a page, read. */
 export function readFindings(answers: ConsentToolAnswers, cookieText: string): Finding[] {
-  const uspString =
-    typeof answers.uspString === "string"
-      ? answers.uspString
-      : decodedCookie(cookiesByName(cookieText).get("usprivacy") ?? "");
   const activeGroups = answers.oneTrustActiveGroups;
   const findings = [
     readGpp(answers.gppPing),
-    readUsp(uspString),
+    typeof answers.uspString === "string" ? readUsp(answers.uspString) : readUspCookie(cookieText),
     readOneTrust(cookieText, typeof activeGroups === "string" ? activeGroups : undefined),
     readCookiebot(answers.cookiebot),
     readShopify(answers.shopify),

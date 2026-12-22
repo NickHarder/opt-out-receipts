@@ -15,7 +15,8 @@ Tells every site you visit not to sell or share your data, checks whether each o
 - Sends Global Privacy Control, the opt-out signal that California, Colorado, Connecticut and several other states say sites must honor. If your browser already sends it, Opt-Out Receipts leaves it alone and checks.
 - About ten seconds after a page loads, it reads the site's own consent record (the IAB Global Privacy Platform and US Privacy records, OneTrust, Cookiebot and Shopify) and shows ✓ or ✕ on the toolbar button.
 - Keeps a receipt for each site that didn't record your opt-out: the date, the site and its record, exactly as read.
-- Drafts a short, factual complaint to your state's privacy regulator from your receipts. You read it, change it if you like, and send it yourself on the regulator's site.
+- Never counts an old cookie against a site: if an ad blocker stops the site's consent tool, you see "no record", not ✕.
+- Drafts a short, factual complaint to your state's privacy regulator from your receipts, with a plain-text file to attach. You read it, change it if you like, and send it yourself on the regulator's site.
 - Turn it off for any site with one switch.
 
 It reports what each site's own record says. It never says a site broke the law, and when a record shows you answered the site's banner yourself, that is never counted against the site. A site can record your opt-out and still track you; Opt-Out Receipts can't see that.
@@ -84,9 +85,9 @@ extension makes requests of its own.
 | `store/images/screenshot-4-control.png` | "Send them to your state's regulator." The first lines of the complaint draft. |
 | `store/images/screenshot-5-privacy.png` | "Nothing about you leaves your browser." Four facts: no account, no analytics, receipts stay in the browser, the person sends every complaint. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in indigo. |
-| `store/images/marquee-tile-1400x560.png` | Marquee tile, in indigo: icon, name, "An extension by Nick Harder" and the popup. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the family's blade cutting the privacy form in two as the popup flies in ("Opt out. Get the receipt."), the complaint, the states whose laws require it, the end card. |
-| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the cut, the end card. |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in indigo: icon, name, "An extension by Nick Harder" and a verdict from the popup. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music: "Told a site not to sell your data? Did it listen?", the family's blade cutting the privacy form in two as a site's verdict flies in ("Opt out. Get the receipt."), then a site that listened, the complaint up close, the states that count the signal as an opt-out, the end card. |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the question, the cut, both verdicts, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
 The verdicts, the receipt's record and the complaint in the pictures are what the extension itself

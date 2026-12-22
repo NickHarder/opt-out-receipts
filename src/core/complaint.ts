@@ -21,11 +21,18 @@ export interface Regulator {
   readonly address: string;
   /** The law, named the way the regulator names it. */
   readonly law: string;
+  /** What the law lets a person opt out of with the signal, in its own words. */
+  readonly optOutOf: string;
+  /** What helps with this regulator's form, if anything does. */
+  readonly tip?: string;
 }
 
+/** What the state laws other than California's let a person opt out of with the signal. */
+const SALE_AND_TARGETED_ADVERTISING =
+  "the sale of my personal data and its use for targeted advertising";
+
 /**
- * The states whose privacy laws require sites to honor an opt-out signal, each
- * with the page where a person makes a complaint: the states whose regulators joined the 2025 or
+ * States whose privacy laws make an opt-out signal a way to opt out, each with the page where a person makes a complaint: the states whose regulators joined the 2025 or
  * 2026 sweeps on it, and Texas. Addresses last checked in December 2026.
  */
 export const REGULATORS: readonly Regulator[] = [
@@ -35,6 +42,8 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the California Privacy Protection Agency (CalPrivacy)",
     address: "https://cppa.ca.gov/webapplications/complaint",
     law: "the California Consumer Privacy Act and its regulations (Cal. Code Regs. tit. 11, § 7025)",
+    optOutOf: "the sale and sharing of my personal information",
+    tip: "The form asks which right it’s about: pick the right to opt out of sale and sharing.",
   },
   {
     state: "CO",
@@ -42,6 +51,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Colorado Attorney General",
     address: "https://coag.gov/file-complaint/",
     law: "the Colorado Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "CT",
@@ -49,6 +59,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Connecticut Attorney General",
     address: "https://portal.ct.gov/ag/common/complaint-form-landing-page",
     law: "the Connecticut Data Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "DE",
@@ -56,6 +67,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Delaware Department of Justice",
     address: "https://attorneygeneral.delaware.gov/fraud/privacy-complaint-form/",
     law: "the Delaware Personal Data Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "MD",
@@ -63,6 +75,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Maryland Attorney General",
     address: "https://oag.maryland.gov/i-need-to/Pages/business-complaints.aspx",
     law: "the Maryland Online Data Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "MN",
@@ -70,6 +83,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Minnesota Attorney General",
     address: "https://www.ag.state.mn.us/data-privacy/Complaint/",
     law: "the Minnesota Consumer Data Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "NH",
@@ -77,6 +91,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the New Hampshire Attorney General",
     address: "https://doj.nh.gov/consumer/complaints",
     law: "New Hampshire’s consumer data privacy law (RSA 507-H)",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "NJ",
@@ -84,6 +99,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the New Jersey Division of Consumer Affairs",
     address: "https://njconsumeraffairs.nj.gov/file-a-complaint/",
     law: "the New Jersey Data Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "OR",
@@ -92,6 +108,7 @@ export const REGULATORS: readonly Regulator[] = [
     // The form that the Oregon Department of Justice's privacy page links to.
     address: "https://app.smartsheetgov.com/b/form/02fff1dd26bd4dc19a7297e83012eb4e",
     law: "the Oregon Consumer Privacy Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
   {
     state: "TX",
@@ -99,6 +116,7 @@ export const REGULATORS: readonly Regulator[] = [
     name: "the Texas Attorney General",
     address: "https://www.texasattorneygeneral.gov/consumer-protection/file-consumer-complaint",
     law: "the Texas Data Privacy and Security Act",
+    optOutOf: SALE_AND_TARGETED_ADVERTISING,
   },
 ];
 
@@ -109,6 +127,15 @@ export const FIND_YOUR_ATTORNEY_GENERAL = "https://www.naag.org/find-my-ag/";
 export function regulatorFor(state: string): Regulator | undefined {
   return REGULATORS.find((regulator) => regulator.state === state);
 }
+
+/** What each record shows when the opt-out isn't in it: no more than that record can say. */
+const NOT_OPTED_OUT_EVIDENCE: Readonly<Record<Finding["source"], string>> = {
+  gpp: "showed me as not opted out of the sale or sharing of my data",
+  usp: "showed me as not opted out of the sale of my data",
+  onetrust: "had advertising cookies turned on and did not record my signal",
+  cookiebot: "had marketing cookies turned on, with no choice of mine recorded",
+  shopify: "allowed the sale of my data, though it offers an opt-out where I am",
+};
 
 /** What a finding showed, in the person's own voice, for the complaint. */
 export function evidenceSentence(found: Finding): string {
@@ -121,7 +148,7 @@ export function evidenceSentence(found: Finding): string {
   }[found.source];
   switch (found.says) {
     case "not-opted-out":
-      return `${record} showed me as not opted out of the sale or sharing of my data (${found.raw}).`;
+      return `${record} ${NOT_OPTED_OUT_EVIDENCE[found.source]} (${found.raw}).`;
     case "opted-out":
       return `${record} showed me as opted out (${found.raw}).`;
     case "person-chose":
@@ -131,7 +158,7 @@ export function evidenceSentence(found: Finding): string {
   }
 }
 
-/** A date and time the way a complaint states it, such as "December 18, 2026, 3:14 PM". */
+/** A date and time the way a complaint states it, such as "December 18, 2026 at 3:14 PM PST". */
 export function complaintDate(milliseconds: number): string {
   return new Date(milliseconds).toLocaleString("en-US", {
     year: "numeric",
@@ -139,6 +166,7 @@ export function complaintDate(milliseconds: number): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
   });
 }
 
@@ -158,12 +186,14 @@ export function draftComplaint(
   // A state that isn't listed may not require anything of the site, so the draft only says what
   // the signal asks.
   const meaning = regulator
-    ? `which ${regulator.law} requires businesses to treat as a request to opt out of the sale and sharing of my personal information`
+    ? `which is a way to opt out of ${regulator.optOutOf} under ${regulator.law}`
     : "which asks each site not to sell or share my personal information";
   const lines: string[] = [
     `${residence}My browser sends the Global Privacy Control signal (the “Sec-GPC: 1” header), ${meaning}.`,
     "",
-    `The ${sites.length === 1 ? "website" : "websites"} below did not record that opt-out. The evidence is each site’s own consent record, read in my browser while it was sending the signal.`,
+    sites.length === 1
+      ? "The website below did not record that opt-out. The evidence is the site’s own consent record, read in my browser while it was sending the signal."
+      : "The websites below did not record that opt-out. The evidence is each site’s own consent record, read in my browser while it was sending the signal.",
   ];
   sites.forEach((record, index) => {
     const receipts = record.receipts;
@@ -186,7 +216,7 @@ export function draftComplaint(
   });
   lines.push("");
   lines.push(
-    "I recorded these with Opt-Out Receipts, a browser extension that reads each site’s consent record in the page. I ask you to look into whether these businesses honor opt-out preference signals.",
+    `I recorded this with Opt-Out Receipts, a browser extension that reads a site’s consent record in the page. I ask you to look into whether ${sites.length === 1 ? "this business honors" : "these businesses honor"} opt-out preference signals.`,
   );
   return lines.join("\n");
 }
