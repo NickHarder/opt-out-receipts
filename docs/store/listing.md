@@ -54,8 +54,8 @@ never synced.
 
 - **Website content**: each site's own consent record, as read. It is kept for sites that have one.
 - **Web history**: the names of those sites, with the dates of their checks and receipts, and the
-  sites the person turned the extension off for. Sites without a consent record, and Incognito
-  windows, are never written down.
+  sites the person turned the extension off for. Sites without a consent record, and checks
+  made in Incognito windows, are never written down.
 - **Location**: only the US state the person picks for a complaint, kept so it is picked next time.
   The extension never works out where the person is.
 
