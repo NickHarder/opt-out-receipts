@@ -84,6 +84,19 @@ function pageFor(request: IncomingMessage): { body: string; type: string } | und
         ),
         type: "text/html",
       };
+    case "store.example":
+      // A Shopify store as live ones answer: the sale is off once the header arrives.
+      return {
+        body: `<!doctype html><title>${host}</title><script>
+          window.Shopify = { customerPrivacy: {
+            saleOfDataAllowed: () => ${!signal}, saleOfDataRegion: () => true,
+            currentVisitorConsent: () => ({ sale_of_data: ${signal ? '"no"' : '""'} }),
+          } };
+        </script><iframe src="http://framed.example/"></iframe><iframe srcdoc="<p>Written by the page</p>"></iframe>`,
+        type: "text/html",
+      };
+    case "framed.example":
+      return { body: `<!doctype html><title>${host}</title>`, type: "text/html" };
     case "paused.example":
       return {
         body: `<!doctype html><title>${host}</title><a href="http://linked.example/">Go</a>`,
@@ -155,7 +168,7 @@ export async function openBrowser(): Promise<void> {
   await worker.evaluate(async () => {
     for (let wait = 0; wait < 50; wait += 1) {
       const scripts = await chrome.scripting.getRegisteredContentScripts();
-      if (scripts.length === 2) return;
+      if (scripts.length === 3) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error("the page scripts were never registered");

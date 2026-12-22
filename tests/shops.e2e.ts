@@ -7,6 +7,8 @@
  * - a shop that honors the header (its US Privacy string turns to `1YYN`) is "listened", one that
  *   doesn't (`1YNN`, though its `gpc.json` says it honors the signal) gets a receipt, one where the
  *   person answered the banner is "you chose", and one with no record is never written down;
+ * - a Shopify store's own privacy record is read, and the frames inside a page see the signal, unless
+ *   a site is paused, when a frame could be on it;
  * - the toolbar badge shows ✓ and ✕;
  * - a paused site gets neither the header nor the check;
  * - a link from a paused site, a page that changes its own address, tabs that finish together, a
@@ -46,6 +48,7 @@ describe("the shops", () => {
         "paused.example",
         "flips.example",
         "forger.example",
+        "store.example",
       ].map(async (host) => {
         const page = await context.newPage();
         await page.goto(`http://${host}/`);
@@ -80,6 +83,10 @@ describe("the shops", () => {
         () => (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl,
       ),
     ).not.toBe(true);
+  });
+
+  it("reads a Shopify store's own record", async () => {
+    expect((await keptSites())["store.example"]?.verdict).toBe("listened");
   });
 
   it("tells a site opened from a link on a paused one", () => {
@@ -122,6 +129,38 @@ describe("the shops", () => {
     await popup.getByRole("button", { name: "Reload the page" }).click();
     await loaded;
     expect(pageRequestSignals.get("paused.example")).toBe("1");
+  });
+
+  it("sets the signal in a page's frames, but only while no site is paused", async () => {
+    const framesSignals = async (): Promise<unknown[]> => {
+      const page = await context.newPage();
+      await page.goto("http://store.example/");
+      const signals = await Promise.all(
+        page
+          .frames()
+          .map((frame) =>
+            frame.evaluate(
+              () =>
+                (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl ?? "not set",
+            ),
+          ),
+      );
+      await page.close();
+      return signals;
+    };
+    const pause = async (pausedSites: string[]): Promise<void> => {
+      await worker.evaluate(async (sites) => {
+        const { settings } = await chrome.storage.local.get("settings");
+        await chrome.storage.local.set({
+          settings: { ...(settings as object), pausedSites: sites },
+        });
+      }, pausedSites);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    };
+    await pause(["other.example"]);
+    expect(await framesSignals()).toEqual([true, "not set", "not set"]);
+    await pause([]);
+    expect(await framesSignals()).toEqual([true, true, true]);
   });
 
   it("gives each site its verdict and badge", async () => {

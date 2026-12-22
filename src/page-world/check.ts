@@ -36,6 +36,7 @@ type PageWindow = Window & {
   __uspapi?: unknown;
   OnetrustActiveGroups?: unknown;
   Cookiebot?: unknown;
+  Shopify?: unknown;
 };
 
 /**
@@ -65,6 +66,26 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** What a Shopify store's Customer Privacy API answers about the sale of the visitor's data. */
+function askShopify(shopify: unknown): ConsentToolAnswers["shopify"] {
+  const api = isObject(shopify) ? shopify.customerPrivacy : undefined;
+  if (!isObject(api)) return undefined;
+  const ask = (name: string): unknown => {
+    const method = api[name];
+    try {
+      return typeof method === "function" ? method.call(api) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const visitorConsent = ask("currentVisitorConsent");
+  return {
+    saleOfDataAllowed: ask("saleOfDataAllowed"),
+    saleOfDataRegion: ask("saleOfDataRegion"),
+    visitorSaleOfData: isObject(visitorConsent) ? visitorConsent.sale_of_data : undefined,
+  };
+}
+
 /** Ask the page's consent tools what they have on record: only the fields the readers use. */
 export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentToolAnswers> {
   const [ping, usp] = await Promise.all([
@@ -73,6 +94,7 @@ export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentTool
   ]);
   const { Cookiebot: cookiebot, OnetrustActiveGroups: activeGroups } = pageWindow;
   const cookiebotConsent = isObject(cookiebot) ? cookiebot.consent : undefined;
+  const shopify = askShopify(pageWindow.Shopify);
   return {
     ...(isObject(ping)
       ? {
@@ -94,6 +116,7 @@ export async function gatherAnswers(pageWindow: PageWindow): Promise<ConsentTool
           },
         }
       : {}),
+    ...(shopify ? { shopify } : {}),
   };
 }
 

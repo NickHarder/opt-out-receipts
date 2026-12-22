@@ -22,6 +22,7 @@ import {
 /** The ids of the registered scripts. */
 const PAGE_SCRIPT_ID = "page-world";
 const CONTENT_SCRIPT_ID = "content-script";
+const FRAMES_SCRIPT_ID = "frames-script";
 
 /** The badge for each verdict that shows one: its text, colour and words for the title. */
 const BADGES: Partial<Record<Verdict, { text: string; color: string; title: string }>> = {
@@ -67,6 +68,19 @@ async function applySettings(): Promise<void> {
       world: "MAIN",
     },
     { ...common, id: CONTENT_SCRIPT_ID, js: ["content-script.js"], world: "ISOLATED" },
+    ...(settings.sendSignal && excludeMatches.length === 0
+      ? [
+          {
+            ...common,
+            id: FRAMES_SCRIPT_ID,
+            js: ["page-signal-in-frames.js"],
+            world: "MAIN" as const,
+            allFrames: true,
+            // Frames the page writes itself have no address of their own.
+            matchOriginAsFallback: true,
+          },
+        ]
+      : []),
   ]);
 }
 

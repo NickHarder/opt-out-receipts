@@ -117,6 +117,7 @@ export function evidenceSentence(found: Finding): string {
     usp: "Its US Privacy consent string",
     onetrust: "Its OneTrust consent cookie",
     cookiebot: "Its Cookiebot consent record",
+    shopify: "Its Shopify privacy record",
   }[found.source];
   switch (found.says) {
     case "not-opted-out":

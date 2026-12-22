@@ -3,7 +3,7 @@
  * opt-out. Pure: the page script gathers what the consent tools answer (`ConsentToolAnswers`) and
  * these functions read that and the page's cookies, so every rule is tested without a browser.
  *
- * The four records, and where their formats are written down:
+ * The five records, and where their formats are written down:
  *
  * - the IAB Global Privacy Platform's `__gpp("ping")` answer, whose US sections carry
  *   `SaleOptOut`, `SharingOptOut` and `TargetedAdvertisingOptOut` (0 not applicable, 1 opted out,
@@ -11,7 +11,9 @@
  * - the IAB US Privacy string (`__uspapi` or the `usprivacy` cookie), four characters whose third
  *   says whether the person opted out of sale (`1YYN`) or not (`1YNN`);
  * - OneTrust's `OptanonConsent` cookie, a query string with `isGpcEnabled` and `groups`;
- * - Cookiebot's `Cookiebot.consent` object.
+ * - Cookiebot's `Cookiebot.consent` object;
+ * - Shopify's Customer Privacy API, `Shopify.customerPrivacy`
+ *   (https://shopify.dev/docs/api/customer-privacy).
  */
 import type { Finding, RecordSays, Verdict } from "./types.ts";
 
@@ -25,6 +27,12 @@ export interface ConsentToolAnswers {
   readonly oneTrustActiveGroups?: string;
   /** `window.Cookiebot`, reduced to the fields read, if Cookiebot is on the page. */
   readonly cookiebot?: unknown;
+  /** What `window.Shopify.customerPrivacy` answers, if the site is a Shopify store. */
+  readonly shopify?: {
+    readonly saleOfDataAllowed: unknown;
+    readonly saleOfDataRegion: unknown;
+    readonly visitorSaleOfData: unknown;
+  };
 }
 
 /** OneTrust's groups that mean selling or sharing for advertising, by their usual ids. */
@@ -39,6 +47,9 @@ const GPP_OPT_OUT_FIELDS: readonly string[] = [
 
 /** The GPP section numbers of the US national and state sections: 6 (`uspv1`) and up. */
 const FIRST_US_GPP_SECTION = 6;
+
+/** OneTrust's `intType` when the last change was the signal's, not the person's. */
+const ONETRUST_SIGNAL_INTERACTION = "7";
 
 /** The longest raw record kept as evidence, in characters. */
 const LONGEST_RAW_RECORD = 600;
@@ -192,7 +203,12 @@ function oneTrustGroups(groupsField: string): Map<string, boolean> {
   return groups;
 }
 
-/** Read OneTrust's consent cookie, or its active groups when no cookie is set yet. */
+/**
+ * Read OneTrust's consent cookie, or its active groups when no cookie is set yet. Two things it does
+ * that its field names don't say, as seen on live sites: it marks its banner closed by itself when
+ * it applies the signal (`intType` is then 7), and it goes on noting the signal after the person
+ * turns the cookies back on.
+ */
 export function readOneTrust(
   cookieText: string,
   activeGroups: string | undefined,
@@ -202,17 +218,16 @@ export function readOneTrust(
   const bannerClosed = cookies.has("OptanonAlertBoxClosed");
   if (consentCookie !== undefined) {
     const fields = new URLSearchParams(decodedCookie(consentCookie));
-    const browserFlag = fields.get("browserGpcFlag");
-    const raw = `OptanonConsent: isGpcEnabled=${fields.get("isGpcEnabled") ?? "(none)"}${browserFlag === null ? "" : `; browserGpcFlag=${browserFlag}`}; groups=${fields.get("groups") ?? "(none)"}${bannerClosed ? "; banner closed by you" : ""}`;
-    if (fields.get("isGpcEnabled") === "1") {
-      return finding(
-        "onetrust",
-        "opted-out",
-        "Its OneTrust cookie records your Global Privacy Control signal.",
-        raw,
-      );
-    }
-    if (bannerClosed) {
+    const rawFields = ["isGpcEnabled", "browserGpcFlag", "intType", "groups"]
+      .filter((name) => fields.has(name))
+      .map((name) => `${name}=${fields.get(name)}`);
+    const raw = `OptanonConsent: ${rawFields.join("; ")}${bannerClosed ? "; OptanonAlertBoxClosed is set" : ""}`;
+    const personChose = bannerClosed && fields.get("intType") !== ONETRUST_SIGNAL_INTERACTION;
+    const signalNoted = fields.get("isGpcEnabled") === "1";
+    const groups = oneTrustGroups(fields.get("groups") ?? "");
+    const saleGroups = ONETRUST_SALE_GROUPS.filter((id) => groups.has(id));
+    const saleOn = saleGroups.some((id) => groups.get(id) === true);
+    if (personChose && (saleOn || !signalNoted)) {
       return finding(
         "onetrust",
         "person-chose",
@@ -220,9 +235,15 @@ export function readOneTrust(
         raw,
       );
     }
-    const groups = oneTrustGroups(fields.get("groups") ?? "");
-    const saleGroups = ONETRUST_SALE_GROUPS.filter((id) => groups.has(id));
-    if (saleGroups.some((id) => groups.get(id) === true)) {
+    if (signalNoted) {
+      return finding(
+        "onetrust",
+        "opted-out",
+        "Its OneTrust cookie records your Global Privacy Control signal.",
+        raw,
+      );
+    }
+    if (saleOn) {
       return finding(
         "onetrust",
         "not-opted-out",
@@ -287,6 +308,48 @@ export function readCookiebot(cookiebot: unknown): Finding | undefined {
   return undefined;
 }
 
+/**
+ * Read what a Shopify store says about the sale of the person's data. A store turns the opt-out on
+ * for the places its owner picked; elsewhere it doesn't act on the signal, and says so.
+ */
+export function readShopify(answer: unknown): Finding | undefined {
+  if (!isRecord(answer) || typeof answer.saleOfDataAllowed !== "boolean") return undefined;
+  const { saleOfDataAllowed: allowed, saleOfDataRegion: region, visitorSaleOfData } = answer;
+  const visitor = typeof visitorSaleOfData === "string" ? visitorSaleOfData : "";
+  const raw = `Shopify.customerPrivacy: saleOfDataAllowed=${allowed}; saleOfDataRegion=${String(region)}; sale_of_data=${visitor || "(none)"}`;
+  if (!allowed) {
+    return finding(
+      "shopify",
+      "opted-out",
+      "Its Shopify privacy record has the sale of your data turned off.",
+      raw,
+    );
+  }
+  if (visitor === "yes") {
+    return finding(
+      "shopify",
+      "person-chose",
+      "You made a choice in this site’s privacy settings, so its record shows your choice.",
+      raw,
+    );
+  }
+  if (region === true) {
+    return finding(
+      "shopify",
+      "not-opted-out",
+      "Its Shopify privacy record says your data may be sold, where it offers an opt-out.",
+      raw,
+    );
+  }
+  if (region !== false) return undefined;
+  return finding(
+    "shopify",
+    "not-applicable",
+    "Its Shopify privacy settings don’t offer a sale opt-out where you are.",
+    raw,
+  );
+}
+
 /** Every record found in a page, read. */
 export function readFindings(answers: ConsentToolAnswers, cookieText: string): Finding[] {
   const uspString =
@@ -299,6 +362,7 @@ export function readFindings(answers: ConsentToolAnswers, cookieText: string): F
     readUsp(uspString),
     readOneTrust(cookieText, typeof activeGroups === "string" ? activeGroups : undefined),
     readCookiebot(answers.cookiebot),
+    readShopify(answers.shopify),
   ];
   return findings.filter((found): found is Finding => found !== undefined);
 }
