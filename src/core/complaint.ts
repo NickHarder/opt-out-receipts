@@ -24,8 +24,9 @@ export interface Regulator {
 }
 
 /**
- * The states whose privacy laws require sites to honor an opt-out signal and whose regulator
- * joined the 2025 or 2026 sweeps on it, each with the page where a person makes a complaint.
+ * The states whose privacy laws require sites to honor an opt-out signal, each
+ * with the page where a person makes a complaint: the states whose regulators joined the 2025 or
+ * 2026 sweeps on it, and Texas. Addresses last checked in December 2026.
  */
 export const REGULATORS: readonly Regulator[] = [
   {
@@ -53,14 +54,14 @@ export const REGULATORS: readonly Regulator[] = [
     state: "DE",
     stateName: "Delaware",
     name: "the Delaware Department of Justice",
-    address: "https://attorneygeneral.delaware.gov/fraud/personal-data-privacy-portal/consumer",
+    address: "https://attorneygeneral.delaware.gov/fraud/privacy-complaint-form/",
     law: "the Delaware Personal Data Privacy Act",
   },
   {
     state: "MD",
     stateName: "Maryland",
     name: "the Maryland Attorney General",
-    address: "https://oag.maryland.gov/resources-info/Pages/data-privacy.aspx",
+    address: "https://oag.maryland.gov/i-need-to/Pages/business-complaints.aspx",
     law: "the Maryland Online Data Privacy Act",
   },
   {
@@ -71,19 +72,33 @@ export const REGULATORS: readonly Regulator[] = [
     law: "the Minnesota Consumer Data Privacy Act",
   },
   {
+    state: "NH",
+    stateName: "New Hampshire",
+    name: "the New Hampshire Attorney General",
+    address: "https://doj.nh.gov/consumer/complaints",
+    law: "New Hampshire’s consumer data privacy law (RSA 507-H)",
+  },
+  {
     state: "NJ",
     stateName: "New Jersey",
     name: "the New Jersey Division of Consumer Affairs",
-    address: "https://njconsumeraffairs.gov/ocp/Pages/NJ-Data-Privacy-Law-FAQ.aspx",
+    address: "https://njconsumeraffairs.nj.gov/file-a-complaint/",
     law: "the New Jersey Data Privacy Act",
   },
   {
     state: "OR",
     stateName: "Oregon",
     name: "the Oregon Department of Justice",
-    address:
-      "https://www.doj.state.or.us/consumer-protection/id-theft-data-breaches/privacy/privacy-law-faqs-for-consumers/",
+    // The form that the Oregon Department of Justice's privacy page links to.
+    address: "https://app.smartsheetgov.com/b/form/02fff1dd26bd4dc19a7297e83012eb4e",
     law: "the Oregon Consumer Privacy Act",
+  },
+  {
+    state: "TX",
+    stateName: "Texas",
+    name: "the Texas Attorney General",
+    address: "https://www.texasattorneygeneral.gov/consumer-protection/file-consumer-complaint",
+    law: "the Texas Data Privacy and Security Act",
   },
 ];
 
@@ -129,8 +144,8 @@ export function complaintDate(milliseconds: number): string {
 /** The complaint's subject line. */
 export function complaintSubject(sites: readonly SiteRecord[]): string {
   const names = sites.map((record) => record.site);
-  if (names.length === 1) return `${names[0]} did not honor my Global Privacy Control opt-out`;
-  return `${names.length} websites did not honor my Global Privacy Control opt-out`;
+  if (names.length === 1) return `${names[0]} did not record my opt-out signal`;
+  return `${names.length} websites did not record my opt-out signal`;
 }
 
 /** The draft of a complaint about sites that didn't listen, for the person to edit. */
@@ -139,11 +154,15 @@ export function draftComplaint(
   sites: readonly SiteRecord[],
 ): string {
   const residence = regulator ? `I live in ${regulator.stateName}. ` : "";
-  const law = regulator ? regulator.law : "my state’s privacy law";
+  // A state that isn't listed may not require anything of the site, so the draft only says what
+  // the signal asks.
+  const meaning = regulator
+    ? `which ${regulator.law} requires businesses to treat as a request to opt out of the sale and sharing of my personal information`
+    : "which asks each site not to sell or share my personal information";
   const lines: string[] = [
-    `${residence}My browser sends the Global Privacy Control signal (the “Sec-GPC: 1” header), which ${law} requires businesses to treat as a request to opt out of the sale and sharing of my personal information.`,
+    `${residence}My browser sends the Global Privacy Control signal (the “Sec-GPC: 1” header), ${meaning}.`,
     "",
-    "The websites below did not record that opt-out. The evidence is each site’s own consent record, read in my browser while the signal was on and before I made any choice in the site’s cookie banner.",
+    `The ${sites.length === 1 ? "website" : "websites"} below did not record that opt-out. The evidence is each site’s own consent record, read in my browser while it was sending the signal.`,
   ];
   sites.forEach((record, index) => {
     const receipts = record.receipts;
@@ -166,7 +185,7 @@ export function draftComplaint(
   });
   lines.push("");
   lines.push(
-    "I recorded these with Opt-Out Receipts, a browser extension that reads each site’s consent record in the page. I ask you to look into whether these businesses honor opt-out preference signals as the law requires.",
+    "I recorded these with Opt-Out Receipts, a browser extension that reads each site’s consent record in the page. I ask you to look into whether these businesses honor opt-out preference signals.",
   );
   return lines.join("\n");
 }

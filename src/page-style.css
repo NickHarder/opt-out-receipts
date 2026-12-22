@@ -3,9 +3,9 @@
 :root {
   --ground: #f5f1e8;
   --ink: #1f2430;
-  --muted: #5e6270;
+  --muted: #666a76;
   --hairline: #e4ded1;
-  --card: #fbf8f2;
+  --card: #ffffff;
   --accent: #3b3d98;
   --on-accent: #ffffff;
   --listened: #1f6f43;
@@ -18,7 +18,7 @@
     --ink: #f5f1e8;
     --muted: #a9adb8;
     --hairline: #2a3142;
-    --card: #1a2133;
+    --card: #1d2536;
     --accent: #b7baf4;
     --on-accent: #141a28;
     --listened: #8fd4a8;
@@ -80,7 +80,8 @@ code {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
-[hidden] {
+body [hidden] {
+  /* Over any class that sets a display, such as .button. */
   display: none;
 }
 .visually-hidden {
@@ -160,6 +161,10 @@ textarea {
   box-sizing: border-box;
   min-height: 24rem;
   line-height: 1.5;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 /* The verdicts. */
 .verdict {
@@ -306,4 +311,33 @@ textarea {
   grid-template-columns: 9rem 1fr;
   gap: 0.75rem;
   align-items: baseline;
+}
+/* On paper: the receipts alone, dark on white. */
+@media print {
+  :root {
+    --ground: #ffffff;
+    --ink: #1f2430;
+    --muted: #666a76;
+    --hairline: #c9c4b8;
+    --card: #ffffff;
+    --accent: #3b3d98;
+    --listened: #1f6f43;
+    --ignored: #a8322d;
+    color-scheme: light;
+  }
+  main {
+    margin: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .filters,
+  .sticky-bar,
+  .site input,
+  .site button,
+  #search {
+    display: none;
+  }
+  #sites .site {
+    break-inside: avoid;
+  }
 }

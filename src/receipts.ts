@@ -14,7 +14,7 @@ import type { Verdict } from "./core/types.ts";
 import { makeElement, requiredElement } from "./page/dom.ts";
 import { downloadText } from "./page/download.ts";
 import { evidenceList, shortDate, verdictPill } from "./page/verdict-view.ts";
-import { loadSites, SITES_KEY, saveSites } from "./storage.ts";
+import { forgetSites, loadSites, SITE_KEY_PREFIX, saveSite } from "./storage.ts";
 
 const summary = requiredElement("summary");
 const list = requiredElement<HTMLUListElement>("sites");
@@ -27,19 +27,36 @@ const exportButton = requiredElement<HTMLButtonElement>("export");
 const printButton = requiredElement<HTMLButtonElement>("print");
 const deleteAllButton = requiredElement<HTMLButtonElement>("delete-all");
 const barStatus = requiredElement("bar-status");
+const showMore = requiredElement<HTMLButtonElement>("show-more");
+const undoButton = requiredElement<HTMLButtonElement>("undo");
 
-let sites: SitesStore = {};
+/** How many sites are drawn at first, so a long list opens and filters at once. */
+const SITES_AT_A_TIME = 100;
+
+let sites: SitesStore = new Map();
 let filter: Verdict | "all" = "all";
 const picked = new Set<string>();
 let deleteArmed = false;
+/** How many of the matching sites are drawn; "Show more" adds as many again. */
+let drawnSites = SITES_AT_A_TIME;
+/** The sites whose evidence is open, so drawing the list again keeps them open. */
+const opened = new Set<string>();
+/** The sites last deleted, for Undo. */
+let lastDeleted: readonly SiteRecord[] = [];
 
 /** The summary line, such as "42 sites checked: 30 listened, 5 didn't." */
 function summaryText(store: SitesStore): string {
   const counts = countByVerdict(store);
-  const total = Object.keys(store).length;
+  const total = store.size;
   if (total === 0) return "Nothing yet.";
   const parts = [`${counts.listened} listened`, `${counts["didnt-listen"]} didn’t`];
-  if (counts["you-chose"] > 0) parts.push(`${counts["you-chose"]} have your own choice`);
+  if (counts["you-chose"] > 0) {
+    parts.push(
+      counts["you-chose"] === 1
+        ? "1 has your own choice"
+        : `${counts["you-chose"]} have your own choice`,
+    );
+  }
   return `${total} ${total === 1 ? "site" : "sites"} with a consent record: ${parts.join(", ")}.`;
 }
 
@@ -58,7 +75,7 @@ function metaText(record: SiteRecord): string {
 }
 
 /** One site's card. */
-function siteItem(record: SiteRecord, open: boolean): HTMLLIElement {
+function siteItem(record: SiteRecord): HTMLLIElement {
   const top = makeElement("div", { className: "site-top" });
   if (record.verdict === "didnt-listen") {
     const box = makeElement("input", {
@@ -89,12 +106,16 @@ function siteItem(record: SiteRecord, open: boolean): HTMLLIElement {
       }),
     );
   }
-  details.open = open;
+  details.open = opened.has(record.site);
+  details.addEventListener("toggle", () => {
+    if (details.open) opened.add(record.site);
+    else opened.delete(record.site);
+  });
   const remove = makeElement("button", {
     className: "link-button",
     text: "Delete",
     attributes: { type: "button", "aria-label": `Delete ${record.site}` },
-    onClick: () => void deleteSite(record.site),
+    onClick: () => void deleteSites([record], `Deleted ${record.site}.`),
   });
   return makeElement("li", { className: "site", attributes: { id: `site-${record.site}` } }, [
     top,
@@ -104,15 +125,20 @@ function siteItem(record: SiteRecord, open: boolean): HTMLLIElement {
   ]);
 }
 
+/** The picked sites that didn't listen. */
+function pickedSites(): string[] {
+  return [...picked].filter((site) => sites.get(site)?.verdict === "didnt-listen");
+}
+
 /** Enable the complaint button when a site is picked, and say how many. */
 function updateBar(): void {
-  const count = [...picked].filter((site) => sites[site]?.verdict === "didnt-listen").length;
+  const count = pickedSites().length;
   draftButton.disabled = count === 0;
   draftButton.textContent = count === 0 ? "Draft a complaint" : `Draft a complaint (${count})`;
 }
 
 /** Draw the list for the filter and the search. */
-function render(openSite?: string): void {
+function render(): void {
   summary.textContent = summaryText(sites);
   const all = sitesNewestFirst(sites);
   hasSites.hidden = all.length === 0;
@@ -126,23 +152,35 @@ function render(openSite?: string): void {
       (filter === "all" || record.verdict === filter) &&
       (query === "" || record.site.includes(query)),
   );
-  list.replaceChildren(...shown.map((record) => siteItem(record, record.site === openSite)));
+  list.replaceChildren(...shown.slice(0, drawnSites).map(siteItem));
+  showMore.hidden = shown.length <= drawnSites;
+  showMore.textContent = `Show more (${shown.length - drawnSites} left)`;
   noMatch.hidden = shown.length > 0 || all.length === 0;
   updateBar();
 }
 
-/** Delete one site and its receipts. */
-async function deleteSite(site: string): Promise<void> {
-  const { [site]: _removed, ...rest } = sites;
-  sites = rest;
-  picked.delete(site);
-  await saveSites(sites);
-  barStatus.textContent = `Deleted ${site}.`;
-  render();
+/** Delete sites and their receipts, and offer to undo it. */
+async function deleteSites(records: readonly SiteRecord[], message: string): Promise<void> {
+  lastDeleted = records;
+  await forgetSites(records.map((record) => record.site));
+  barStatus.textContent = message;
+  undoButton.hidden = false;
+  // The button that was pressed is gone with its site.
+  undoButton.focus();
 }
+
+undoButton.addEventListener("click", () => {
+  void saveSite(...lastDeleted).then(() => {
+    barStatus.textContent = lastDeleted.length === 1 ? `Kept ${lastDeleted[0]?.site}.` : "Undone.";
+    lastDeleted = [];
+    undoButton.hidden = true;
+    search.focus();
+  });
+});
 
 for (const button of document.querySelectorAll<HTMLButtonElement>(".filters button")) {
   button.addEventListener("click", () => {
+    drawnSites = SITES_AT_A_TIME;
     filter = (button.dataset.filter ?? "all") as Verdict | "all";
     for (const other of document.querySelectorAll<HTMLButtonElement>(".filters button")) {
       other.setAttribute("aria-pressed", String(other === button));
@@ -150,11 +188,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".filters butt
     render();
   });
 }
-search.addEventListener("input", () => render());
+search.addEventListener("input", () => {
+  drawnSites = SITES_AT_A_TIME;
+  render();
+});
+showMore.addEventListener("click", () => {
+  const firstNew = drawnSites;
+  drawnSites += SITES_AT_A_TIME;
+  render();
+  list.children[firstNew]?.querySelector<HTMLElement>("input, summary")?.focus();
+});
 
 draftButton.addEventListener("click", () => {
-  const chosen = [...picked].filter((site) => sites[site]?.verdict === "didnt-listen");
-  location.href = `complaint.html?sites=${encodeURIComponent(chosen.join(","))}`;
+  location.href = `complaint.html?sites=${encodeURIComponent(pickedSites().join(","))}`;
 });
 
 exportButton.addEventListener("click", () => {
@@ -163,6 +209,8 @@ exportButton.addEventListener("click", () => {
 });
 
 printButton.addEventListener("click", () => {
+  drawnSites = Number.POSITIVE_INFINITY;
+  render();
   for (const details of list.querySelectorAll("details")) details.open = true;
   window.print();
 });
@@ -176,31 +224,41 @@ deleteAllButton.addEventListener("click", () => {
   }
   deleteArmed = false;
   deleteAllButton.textContent = "Delete all";
-  sites = {};
-  picked.clear();
-  void saveSites(sites).then(() => {
-    barStatus.textContent = "All receipts deleted.";
-    render();
-  });
+  void deleteSites([...sites.values()], "All receipts deleted.");
 });
 deleteAllButton.addEventListener("blur", () => {
   deleteArmed = false;
   deleteAllButton.textContent = "Delete all";
 });
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && SITES_KEY in changes) {
-    void loadSites().then((stored) => {
-      sites = stored;
-      render();
-    });
+/** Read the kept sites and draw them. */
+async function load(): Promise<void> {
+  sites = await loadSites();
+  // Drawing the list replaces its controls, so the one in use is found again afterwards.
+  const controls = "input, summary, button";
+  const focused = document.activeElement;
+  const item = focused?.closest("#sites > li");
+  const position = item && focused ? [...item.querySelectorAll(controls)].indexOf(focused) : -1;
+  render();
+  if (item && position >= 0) {
+    document.getElementById(item.id)?.querySelectorAll<HTMLElement>(controls)[position]?.focus();
   }
+}
+
+// Other tabs write receipts while this page is open; a burst of them is drawn once.
+let reload: ReturnType<typeof setTimeout> | undefined;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (!Object.keys(changes).some((key) => key.startsWith(SITE_KEY_PREFIX))) return;
+  clearTimeout(reload);
+  reload = setTimeout(() => void load(), 50);
 });
 
-void loadSites().then((stored) => {
-  sites = stored;
-  const openSite = decodeURIComponent(location.hash.slice(1));
-  if (sites[openSite]?.verdict === "didnt-listen") picked.add(openSite);
-  render(openSite || undefined);
+const openSite = decodeURIComponent(location.hash.slice(1));
+if (openSite) {
+  opened.add(openSite);
+  picked.add(openSite);
+}
+void load().then(() => {
   if (openSite) document.getElementById(`site-${openSite}`)?.scrollIntoView({ block: "center" });
 });

@@ -1,5 +1,5 @@
 /**
- * The extension family's store frames, the same file in Plot Armor, Plainlink, No Sale, Stand-In and the rest of the family: the HTML
+ * The extension family's store frames, the same file in every repository of the family: the HTML
  * of a 1280x800 screenshot, the 440x280 small promo tile and the 1400x560 marquee tile, laid out
  * once so the three listings match (the brand guide's "Store listing assets"). Each repository's
  * image script captures its own pictures and hands them to these frames; only the name, the icon,
@@ -21,6 +21,9 @@ export const familyColors = {
 
 /** The line every listing of the family closes on. */
 export const familyClosingLine = "Nothing leaves your browser.";
+
+/** The closing line of an extension that makes any request of its own, even one with no data. */
+export const familyClosingLineWithRequests = "Nothing about you leaves your browser.";
 
 /** The maker's name, which the family's extensions carry as their endorser. */
 export const familyName = "Nick Harder";
@@ -130,6 +133,28 @@ export function beforeAfterPictures(
   </div>`;
 }
 
+/**
+ * The privacy screenshot's picture: the icon and three or four short facts, large enough to read
+ * at the store's half size, in place of a shrunken welcome page.
+ *
+ * @param member - The extension.
+ * @param facts - Each one true for every user and checkable in the code: "No account."
+ */
+export function privacyFactsPicture(member: FamilyMember, facts: readonly string[]): string {
+  const check = `<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" style="flex:none">
+    <circle cx="18" cy="18" r="18" fill="${member.deepAccent}"/>
+    <path d="M10 18.5l5.5 5.5L26 13" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const rows = facts
+    .map(
+      (fact) =>
+        `<div style="display:flex;gap:20px;align-items:center;font-size:32px;font-weight:600">${check}<span>${fact}</span></div>`,
+    )
+    .join("");
+  return `<div class="card" style="display:flex;align-items:center;gap:56px;padding:52px 64px">
+    <img alt="" src="${member.iconDataUrl}" style="width:220px;height:220px">
+    <div style="display:grid;gap:26px">${rows}</div></div>`;
+}
+
 /** The height left for the picture under a headline alone, and under a headline and a subline. */
 export const pictureAreaHeightInPixels = { headlineOnly: 576, withSubline: 528 } as const;
 
@@ -153,7 +178,7 @@ export function screenshotPage(
   return `<!doctype html><html lang="en"><meta charset="utf-8"><style>
   ${baseStyle(fontFaceCss, screenshotSizeInPixels.width, screenshotSizeInPixels.height)}
   body{display:flex;flex-direction:column;align-items:center;padding:56px 80px 0}
-  h1{margin:0;font-size:44px;font-weight:600;letter-spacing:-0.6px;line-height:1.2;text-align:center}
+  h1{margin:0;font-size:44px;font-weight:600;letter-spacing:-0.6px;line-height:1.2;text-align:center;text-wrap:balance}
   .subline{margin:10px 0 0;font-size:26px;font-weight:500;color:${familyColors.muted};text-align:center}
   .stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;padding:0 0 32px}
   </style><h1>${headline}</h1>${sublineHtml}<div class="stage">${pictureHtml}</div></html>`;
@@ -167,7 +192,7 @@ export function screenshotPage(
  */
 function iconOnCream(member: FamilyMember, sizeInPixels: number): string {
   return `<div style="flex:none;width:${sizeInPixels}px;height:${sizeInPixels}px;border-radius:${sizeInPixels * 0.26}px;
-    background:${familyColors.cream};display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25)">
+    background:${familyColors.cream};display:grid;place-content:center;box-shadow:0 10px 30px rgba(0,0,0,.25)">
     <img alt="" src="${member.iconDataUrl}" style="width:${sizeInPixels * 1.08}px;height:${sizeInPixels * 1.08}px"></div>`;
 }
 

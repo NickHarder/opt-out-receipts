@@ -1,7 +1,7 @@
 /**
  * Reading a site's own consent records: what the page's consent tools say about the person's
- * opt-out. Pure: the page script gathers the raw values (`PageObservations`) and these functions
- * read them, so every rule is tested without a browser.
+ * opt-out. Pure: the page script gathers what the consent tools answer (`ConsentToolAnswers`) and
+ * these functions read that and the page's cookies, so every rule is tested without a browser.
  *
  * The four records, and where their formats are written down:
  *
@@ -13,16 +13,14 @@
  * - OneTrust's `OptanonConsent` cookie, a query string with `isGpcEnabled` and `groups`;
  * - Cookiebot's `Cookiebot.consent` object.
  */
-import { type Finding, RECORD_SOURCE_NAMES, type RecordSays, type Verdict } from "./types.ts";
+import type { Finding, RecordSays, Verdict } from "./types.ts";
 
-/** What the page script gathers, raw, for the readers. */
-export interface PageObservations {
-  /** The answer to `__gpp("ping")`, if the page has a GPP API. */
+/** What the page's consent tools answered, raw, for the readers. */
+export interface ConsentToolAnswers {
+  /** The fields read of the answer to `__gpp("ping")`, if the page has a GPP API. */
   readonly gppPing?: unknown;
   /** The US Privacy string from `__uspapi("getUSPData")`, if the page has that API. */
   readonly uspString?: string;
-  /** `document.cookie`. */
-  readonly cookies: string;
   /** `window.OnetrustActiveGroups`, if OneTrust is on the page. */
   readonly oneTrustActiveGroups?: string;
   /** `window.Cookiebot`, reduced to the fields read, if Cookiebot is on the page. */
@@ -39,6 +37,9 @@ const GPP_OPT_OUT_FIELDS: readonly string[] = [
   "TargetedAdvertisingOptOut",
 ];
 
+/** The GPP section numbers of the US national and state sections: 6 (`uspv1`) and up. */
+const FIRST_US_GPP_SECTION = 6;
+
 /** The longest raw record kept as evidence, in characters. */
 const LONGEST_RAW_RECORD = 600;
 
@@ -47,8 +48,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A raw record shortened to what a receipt keeps. */
-function keptRaw(raw: string): string {
+/**
+ * A raw record as a receipt keeps it: one line of plain ASCII, as every real record is, and short.
+ * The page wrote it and a complaint quotes it, so it can't be let add lines or hidden characters.
+ */
+function keptRaw(rawRecord: string): string {
+  const raw = rawRecord.replace(/[^\x20-\x7e]+/g, "?");
   return raw.length > LONGEST_RAW_RECORD ? `${raw.slice(0, LONGEST_RAW_RECORD)}…` : raw;
 }
 
@@ -60,6 +65,15 @@ function finding(
   raw: string,
 ): Finding {
   return { source, says, reason, raw: keptRaw(raw) };
+}
+
+/** A cookie's value with its percent-encoding undone, or as it is if that isn't valid. */
+function decodedCookie(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /** The cookies of `document.cookie`, by name (the first of each name). */
@@ -88,7 +102,14 @@ export function readGpp(ping: unknown): Finding | undefined {
   const gppString = typeof ping.gppString === "string" ? ping.gppString : "";
   const raw = `gppString=${gppString}; applicableSections=${JSON.stringify(ping.applicableSections ?? [])}`;
   const parsedSections = isRecord(ping.parsedSections) ? ping.parsedSections : {};
+  const applicable: unknown[] = Array.isArray(ping.applicableSections)
+    ? ping.applicableSections
+    : [];
+  const usRulesApply =
+    applicable.length === 0 ||
+    applicable.some((section) => typeof section === "number" && section >= FIRST_US_GPP_SECTION);
   const values: number[] = [];
+  let signalNoted = false;
   let usSectionFound = false;
   for (const [name, section] of Object.entries(parsedSections)) {
     const fields = sectionFields(section);
@@ -101,12 +122,12 @@ export function readGpp(ping: unknown): Finding | undefined {
     }
     if (!name.startsWith("us")) continue;
     usSectionFound = true;
+    if (fields.Gpc === true) signalNoted = true;
     for (const field of GPP_OPT_OUT_FIELDS) {
       const value = fields[field];
       if (typeof value === "number") values.push(value);
     }
   }
-  const applicable = Array.isArray(ping.applicableSections) ? ping.applicableSections : [];
   if (values.includes(1)) {
     return finding(
       "gpp",
@@ -115,11 +136,13 @@ export function readGpp(ping: unknown): Finding | undefined {
       raw,
     );
   }
-  if (values.includes(2)) {
+  // Until the tool says it is ready, its record is a placeholder.
+  if (ping.signalStatus === "not ready") return undefined;
+  if (usRulesApply && values.includes(2)) {
     return finding(
       "gpp",
       "not-opted-out",
-      "Its Global Privacy Platform record says you did not opt out of the sale or sharing of your data.",
+      `Its Global Privacy Platform record says you did not opt out of the sale or sharing of your data${signalNoted ? ", though it notes your signal" : ""}.`,
       raw,
     );
   }
@@ -135,8 +158,7 @@ export function readGpp(ping: unknown): Finding | undefined {
 }
 
 /** Read a US Privacy string, such as `1YNN`. */
-export function readUsp(uspString: string | undefined): Finding | undefined {
-  if (uspString === undefined) return undefined;
+export function readUsp(uspString: string): Finding | undefined {
   const value = uspString.trim().toUpperCase();
   if (!/^1[YN-]{3}$/.test(value)) return undefined;
   const raw = `usprivacy=${value}`;
@@ -179,14 +201,9 @@ export function readOneTrust(
   const consentCookie = cookies.get("OptanonConsent");
   const bannerClosed = cookies.has("OptanonAlertBoxClosed");
   if (consentCookie !== undefined) {
-    let decoded = consentCookie;
-    try {
-      decoded = decodeURIComponent(consentCookie);
-    } catch {
-      // A cookie that isn't valid percent-encoding is read as it is.
-    }
-    const fields = new URLSearchParams(decoded);
-    const raw = `OptanonConsent: isGpcEnabled=${fields.get("isGpcEnabled") ?? "(none)"}; groups=${fields.get("groups") ?? "(none)"}${bannerClosed ? "; banner closed by you" : ""}`;
+    const fields = new URLSearchParams(decodedCookie(consentCookie));
+    const browserFlag = fields.get("browserGpcFlag");
+    const raw = `OptanonConsent: isGpcEnabled=${fields.get("isGpcEnabled") ?? "(none)"}${browserFlag === null ? "" : `; browserGpcFlag=${browserFlag}`}; groups=${fields.get("groups") ?? "(none)"}${bannerClosed ? "; banner closed by you" : ""}`;
     if (fields.get("isGpcEnabled") === "1") {
       return finding(
         "onetrust",
@@ -271,18 +288,17 @@ export function readCookiebot(cookiebot: unknown): Finding | undefined {
 }
 
 /** Every record found in a page, read. */
-export function readFindings(observations: PageObservations): Finding[] {
-  const cookies = cookiesByName(observations.cookies);
-  let uspString = observations.uspString;
-  if (uspString === undefined) {
-    const cookieValue = cookies.get("usprivacy");
-    uspString = cookieValue === undefined ? undefined : decodeURIComponent(cookieValue);
-  }
+export function readFindings(answers: ConsentToolAnswers, cookieText: string): Finding[] {
+  const uspString =
+    typeof answers.uspString === "string"
+      ? answers.uspString
+      : decodedCookie(cookiesByName(cookieText).get("usprivacy") ?? "");
+  const activeGroups = answers.oneTrustActiveGroups;
   const findings = [
-    readGpp(observations.gppPing),
+    readGpp(answers.gppPing),
     readUsp(uspString),
-    readOneTrust(observations.cookies, observations.oneTrustActiveGroups),
-    readCookiebot(observations.cookiebot),
+    readOneTrust(cookieText, typeof activeGroups === "string" ? activeGroups : undefined),
+    readCookiebot(answers.cookiebot),
   ];
   return findings.filter((found): found is Finding => found !== undefined);
 }
@@ -299,9 +315,4 @@ export function verdictFrom(findings: readonly Finding[]): Verdict {
   if (says.has("not-opted-out")) return "didnt-listen";
   if (says.has("not-applicable")) return "not-applicable";
   return "no-record";
-}
-
-/** The names of the records a set of findings came from, for one line of text. */
-export function recordNames(findings: readonly Finding[]): string {
-  return findings.map((found) => RECORD_SOURCE_NAMES[found.source]).join(", ");
 }

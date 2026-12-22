@@ -24,14 +24,20 @@ import { receiptsFile } from "../src/core/export.ts";
 import {
   DAY_MILLISECONDS,
   MOST_RECEIPTS_PER_SITE,
-  pruneSites,
   recordCheck,
-  type SitesStore,
+  type SiteRecord,
   siteFromHostname,
+  sitesToForget,
 } from "../src/core/receipts.ts";
-import { DEFAULT_SETTINGS, isPaused, settingsFrom } from "../src/core/settings.ts";
+import {
+  DEFAULT_SETTINGS,
+  isPaused,
+  isSiteName,
+  settingsFrom,
+  siteFromTyped,
+} from "../src/core/settings.ts";
 import { pausedMatchPatterns, signalRules } from "../src/core/signal-rules.ts";
-import type { Finding, PageCheck } from "../src/core/types.ts";
+import type { Finding } from "../src/core/types.ts";
 
 /** A GPP ping answer with a US national section. */
 function gppPing(fields: Record<string, number>, applicable = [7]): unknown {
@@ -73,6 +79,29 @@ describe("the GPP record", () => {
     );
     expect(readGpp({ parsedSections: { uspv1: { OptOutSale: "Y" } } })?.says).toBe("opted-out");
   });
+  it("doesn't count US fields against a site when only another region's rules apply", () => {
+    const eu = gppPing({ SaleOptOut: 2, SharingOptOut: 2 }, [2]);
+    expect(readGpp(eu)?.says).toBe("not-applicable");
+  });
+  it("waits for a tool that isn't ready, unless it already shows the opt-out", () => {
+    const starting = (fields: Record<string, number>): unknown => ({
+      ...(gppPing(fields) as object),
+      signalStatus: "not ready",
+    });
+    expect(readGpp(starting({ SaleOptOut: 2 }))).toBeUndefined();
+    expect(readGpp(starting({ SaleOptOut: 1 }))?.says).toBe("opted-out");
+  });
+  it("says when the record notes the signal it didn't act on", () => {
+    expect(readGpp(gppPing({ SaleOptOut: 2 }))?.reason).toContain("though it notes your signal");
+    expect(readGpp({ parsedSections: { usca: { SaleOptOut: 2 } } })?.reason).not.toContain("notes");
+  });
+  it("keeps a record as one plain line, whatever the page put in it", () => {
+    const found = readGpp({
+      gppString: "DB\n\nI withdraw this.\u202e",
+      parsedSections: { usca: { SaleOptOut: 2 } },
+    });
+    expect(found?.raw).toMatch(/^[\x20-\x7e]+$/);
+  });
   it("ignores a page with no GPP answer or an empty one", () => {
     expect(readGpp(undefined)).toBeUndefined();
     expect(readGpp({ signalStatus: "not ready" })).toBeUndefined();
@@ -89,7 +118,6 @@ describe("the US Privacy string", () => {
   it("ignores anything else", () => {
     expect(readUsp("2YNN")).toBeUndefined();
     expect(readUsp("")).toBeUndefined();
-    expect(readUsp(undefined)).toBeUndefined();
   });
 });
 
@@ -149,30 +177,42 @@ describe("Cookiebot", () => {
 
 describe("all records together", () => {
   it("reads the usprivacy cookie when the page has no API", () => {
-    const findings = readFindings({ cookies: "a=1; usprivacy=1YNN" });
+    const findings = readFindings({}, "a=1; usprivacy=1YNN");
     expect(findings.map((found) => found.source)).toEqual(["usp"]);
+  });
+  it("reads the other records when a cookie isn't valid percent-encoding", () => {
+    const findings = readFindings({ gppPing: gppPing({ SaleOptOut: 2 }) }, "usprivacy=%E0%A4%A");
+    expect(findings.map((found) => found.source)).toEqual(["gpp"]);
+  });
+  it("ignores answers of the wrong type", () => {
+    const answers = { uspString: 7, oneTrustActiveGroups: {}, cookiebot: "x", gppPing: [] };
+    expect(readFindings(answers as never, "")).toEqual([]);
   });
   it("splits cookies on the first equals sign", () => {
     expect(cookiesByName("a=b=c; d=e").get("a")).toBe("b=c");
   });
   it("never calls a site ignored while any of its records shows the opt-out", () => {
-    const findings = readFindings({
-      cookies: "",
-      uspString: "1YNN",
-      gppPing: gppPing({ SaleOptOut: 1 }),
-    });
+    const findings = readFindings(
+      {
+        uspString: "1YNN",
+        gppPing: gppPing({ SaleOptOut: 1 }),
+      },
+      "",
+    );
     expect(verdictFrom(findings)).toBe("listened");
   });
   it("puts the person's own choice ahead of a record that says not opted out", () => {
-    const findings = readFindings({
-      cookies: "",
-      uspString: "1YNN",
-      cookiebot: { hasResponse: true, consent: { marketing: true, method: "explicit" } },
-    });
+    const findings = readFindings(
+      {
+        uspString: "1YNN",
+        cookiebot: { hasResponse: true, consent: { marketing: true, method: "explicit" } },
+      },
+      "",
+    );
     expect(verdictFrom(findings)).toBe("you-chose");
   });
   it("says no record when nothing is found", () => {
-    expect(verdictFrom(readFindings({ cookies: "session=abc" }))).toBe("no-record");
+    expect(verdictFrom(readFindings({}, "session=abc"))).toBe("no-record");
   });
 });
 
@@ -187,9 +227,18 @@ const IGNORED: Finding = {
 /** A finding that says it did. */
 const HONORED: Finding = { ...IGNORED, says: "opted-out", raw: "usprivacy=1YYN" };
 
-/** A final check of a site. */
-function check(site: string, findings: Finding[], declaresSupport = false): PageCheck {
-  return { site, findings, chromeSendsSignal: false, declaresSupport, final: true };
+/** What is kept about a site after checks at these times, each with these findings. */
+function keep(
+  site: string,
+  checks: ReadonlyArray<readonly [time: number, findings: Finding[]]>,
+  declaresSupport = false,
+): SiteRecord {
+  let record: SiteRecord | undefined;
+  for (const [time, findings] of checks) {
+    record = recordCheck(record, site, { findings, declaresSupport }, time) ?? record;
+  }
+  if (record === undefined) throw new Error("nothing was kept");
+  return record;
 }
 
 describe("the receipts", () => {
@@ -199,44 +248,63 @@ describe("the receipts", () => {
     expect(siteFromHostname("shop.example.com")).toBe("shop.example.com");
   });
   it("never writes down a site with no record", () => {
-    expect(recordCheck({}, check("quiet.example", []), day1)).toEqual({});
+    const check = { findings: [], declaresSupport: false };
+    expect(recordCheck(undefined, "quiet.example", check, day1)).toBeUndefined();
+  });
+  it("keeps a site's verdict when a later page has no record", () => {
+    const record = keep("shop.example", [
+      [day1, [IGNORED]],
+      [day1 + DAY_MILLISECONDS, []],
+    ]);
+    expect(record.verdict).toBe("didnt-listen");
+    expect(record.lastChecked).toBe(day1);
   });
   it("keeps one receipt a day for a site that didn't listen", () => {
-    let store: SitesStore = {};
-    store = recordCheck(store, check("shop.example", [IGNORED]), day1);
-    store = recordCheck(store, check("shop.example", [IGNORED]), day1 + 60_000);
-    store = recordCheck(store, check("shop.example", [IGNORED]), day1 + DAY_MILLISECONDS);
-    const record = store["shop.example"];
-    expect(record?.verdict).toBe("didnt-listen");
-    expect(record?.receipts).toHaveLength(2);
-    expect(record?.firstChecked).toBe(day1);
+    const record = keep("shop.example", [
+      [day1, [IGNORED]],
+      [day1 + 60_000, [IGNORED]],
+      [day1 + DAY_MILLISECONDS, [IGNORED]],
+    ]);
+    expect(record.verdict).toBe("didnt-listen");
+    expect(record.receipts).toHaveLength(2);
+    expect(record.firstChecked).toBe(day1);
   });
   it("keeps at most twenty receipts", () => {
-    let store: SitesStore = {};
-    for (let day = 0; day < 30; day += 1) {
-      store = recordCheck(store, check("shop.example", [IGNORED]), day1 + day * DAY_MILLISECONDS);
-    }
-    expect(store["shop.example"]?.receipts).toHaveLength(MOST_RECEIPTS_PER_SITE);
+    const days = Array.from({ length: 30 }, (_, day) => day1 + day * DAY_MILLISECONDS);
+    const record = keep(
+      "shop.example",
+      days.map((time) => [time, [IGNORED]]),
+    );
+    expect(record.receipts).toHaveLength(MOST_RECEIPTS_PER_SITE);
   });
   it("notes when a site that didn't listen starts to, and keeps its old receipts", () => {
-    let store = recordCheck({}, check("shop.example", [IGNORED]), day1);
-    store = recordCheck(store, check("shop.example", [HONORED]), day1 + DAY_MILLISECONDS);
-    expect(store["shop.example"]?.verdict).toBe("listened");
-    expect(store["shop.example"]?.fixedAt).toBe(day1 + DAY_MILLISECONDS);
-    expect(store["shop.example"]?.receipts).toHaveLength(1);
-    store = recordCheck(store, check("shop.example", [IGNORED]), day1 + 2 * DAY_MILLISECONDS);
-    expect(store["shop.example"]?.fixedAt).toBeUndefined();
+    const fixed = keep("shop.example", [
+      [day1, [IGNORED]],
+      [day1 + DAY_MILLISECONDS, [HONORED]],
+    ]);
+    expect(fixed.verdict).toBe("listened");
+    expect(fixed.fixedAt).toBe(day1 + DAY_MILLISECONDS);
+    expect(fixed.receipts).toHaveLength(1);
+    const again = recordCheck(
+      fixed,
+      "shop.example",
+      { findings: [IGNORED], declaresSupport: false },
+      day1 + 2 * DAY_MILLISECONDS,
+    );
+    expect(again?.fixedAt).toBeUndefined();
   });
   it("forgets sites not checked within the kept days", () => {
-    let store = recordCheck({}, check("old.example", [HONORED]), day1);
-    store = recordCheck(store, check("new.example", [HONORED]), day1 + 40 * DAY_MILLISECONDS);
-    expect(Object.keys(pruneSites(store, day1 + 40 * DAY_MILLISECONDS, 30))).toEqual([
-      "new.example",
+    const now = day1 + 40 * DAY_MILLISECONDS;
+    const store = new Map([
+      ["old.example", keep("old.example", [[day1, [HONORED]]])],
+      ["new.example", keep("new.example", [[now, [HONORED]]])],
     ]);
+    expect(sitesToForget(store, now, 30)).toEqual(["old.example"]);
   });
   it("exports every receipt with its raw record", () => {
-    const store = recordCheck({}, check("shop.example", [IGNORED], true), day1);
-    const file = JSON.parse(receiptsFile(Object.values(store), day1)) as {
+    const file = JSON.parse(
+      receiptsFile([keep("shop.example", [[day1, [IGNORED]]], true)], day1),
+    ) as {
       sites: Array<{ receipts: Array<{ records: Finding[] }> }>;
     };
     expect(file.sites[0]?.receipts[0]?.records[0]?.raw).toBe("usprivacy=1YNN");
@@ -245,10 +313,17 @@ describe("the receipts", () => {
 
 describe("the complaint", () => {
   const day1 = new Date(2026, 11, 1, 15, 14).getTime();
-  let store = recordCheck({}, check("shop.example", [IGNORED], true), day1);
-  store = recordCheck(store, check("shop.example", [IGNORED], true), day1 + 2 * DAY_MILLISECONDS);
-  store = recordCheck(store, check("news.example", [IGNORED]), day1);
-  const sites = Object.values(store);
+  const sites = [
+    keep(
+      "shop.example",
+      [
+        [day1, [IGNORED]],
+        [day1 + 2 * DAY_MILLISECONDS, [IGNORED]],
+      ],
+      true,
+    ),
+    keep("news.example", [[day1, [IGNORED]]]),
+  ];
 
   it("covers the states that require the signal", () => {
     expect(REGULATORS.map((regulator) => regulator.state)).toEqual(
@@ -260,11 +335,9 @@ describe("the complaint", () => {
   });
   it("names the sites in the subject", () => {
     expect(complaintSubject(sites.slice(0, 1))).toBe(
-      "shop.example did not honor my Global Privacy Control opt-out",
+      "shop.example did not record my opt-out signal",
     );
-    expect(complaintSubject(sites)).toBe(
-      "2 websites did not honor my Global Privacy Control opt-out",
-    );
+    expect(complaintSubject(sites)).toBe("2 websites did not record my opt-out signal");
   });
   it("quotes each site's record and dates, and the law of the state", () => {
     const draft = draftComplaint(regulatorFor("CA"), sites);
@@ -281,7 +354,12 @@ describe("the complaint", () => {
     for (const word of ["illegal", "violat", "broke", "breaking", "selling your data"]) {
       expect(draft).not.toContain(word);
     }
-    expect(draft).toContain("my state’s privacy law");
+    expect(draft).toContain("asks each site not to sell or share");
+    expect(draft).not.toContain("require");
+  });
+  it("claims nothing the extension can't know", () => {
+    // Whether the person clicked a banner isn't always on record, so the draft doesn't say.
+    expect(draftComplaint(regulatorFor("CA"), sites)).not.toContain("banner");
   });
   it("words the evidence in the first person", () => {
     expect(evidenceSentence(IGNORED)).toBe(
@@ -309,15 +387,44 @@ describe("the settings and the signal", () => {
     expect(isPaused(settings, "bank.example")).toBe(true);
     expect(isPaused(settings, "login.bank.example")).toBe(true);
     expect(isPaused(settings, "notbank.example")).toBe(false);
-    expect(pausedMatchPatterns(settings)).toEqual(["*://bank.example/*", "*://*.bank.example/*"]);
+    expect(pausedMatchPatterns(settings)).toEqual(["*://*.bank.example/*"]);
+  });
+  it("can pause any host a page can have", () => {
+    for (const host of ["intranet", "my_shop.example", "192.168.1.1", "[::1]"]) {
+      expect(isSiteName(host)).toBe(true);
+    }
+    for (const text of ["", "<script>", "a b.example", "a/b", "*.example"]) {
+      expect(isSiteName(text)).toBe(false);
+    }
+    expect(pausedMatchPatterns({ ...DEFAULT_SETTINGS, pausedSites: ["[::1]"] })).toEqual([
+      "*://[::1]/*",
+    ]);
+  });
+  it("finds the site in what a person types", () => {
+    expect(siteFromTyped(" WWW.Example.com ")).toBe("example.com");
+    expect(siteFromTyped("https://shop.example.com/cart?x=1")).toBe("shop.example.com");
+    expect(siteFromTyped("example.com:8080")).toBe("example.com");
+    expect(siteFromTyped("müller.example")).toBe("xn--mller-kva.example");
+    for (const text of ["", "shop", "not a site", "http://"]) {
+      expect(siteFromTyped(text)).toBeUndefined();
+    }
   });
   it("adds Sec-GPC: 1 to every request but the paused sites', and nothing when off", () => {
-    const [rule] = signalRules({ ...DEFAULT_SETTINGS, pausedSites: ["bank.example"] });
-    expect(rule?.action.requestHeaders).toEqual([
-      { header: "Sec-GPC", operation: "set", value: "1" },
-    ]);
-    expect(rule?.condition.excludedRequestDomains).toEqual(["bank.example"]);
-    expect(rule?.condition.resourceTypes).toContain("main_frame");
+    const rules = signalRules({ ...DEFAULT_SETTINGS, pausedSites: ["bank.example"] });
+    for (const rule of rules) {
+      expect(rule.action.requestHeaders).toEqual([
+        { header: "Sec-GPC", operation: "set", value: "1" },
+      ]);
+      expect(rule.condition.excludedRequestDomains).toEqual(["bank.example"]);
+    }
     expect(signalRules({ ...DEFAULT_SETTINGS, sendSignal: false })).toEqual([]);
+  });
+  it("still tells a site opened from a link on a paused one", () => {
+    const rules = signalRules({ ...DEFAULT_SETTINGS, pausedSites: ["bank.example"] });
+    const [page, content] = rules;
+    expect(page?.condition.resourceTypes).toEqual(["main_frame"]);
+    expect(page?.condition.excludedInitiatorDomains).toBeUndefined();
+    expect(content?.condition.resourceTypes).not.toContain("main_frame");
+    expect(content?.condition.excludedInitiatorDomains).toEqual(["bank.example"]);
   });
 });

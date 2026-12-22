@@ -1,7 +1,7 @@
 /**
  * The receipts: what Opt-Out Receipts keeps about each site whose consent record it read. Pure:
- * `recordCheck` takes the stored sites and a page's final check and returns the new sites, so the
- * rules (one receipt a day, a fix noted, old sites forgotten) are tested without a browser.
+ * `recordCheck` takes what is kept about a site and a page's final check and returns what to keep
+ * now, so the rules (one receipt a day, a fix noted, old sites forgotten) are tested without a browser.
  *
  * Only sites with a consent record are kept. A site with none is never written down, so the list
  * is not a history of everywhere the person goes.
@@ -35,7 +35,7 @@ export interface SiteRecord {
 }
 
 /** Every kept site, by name. */
-export type SitesStore = Readonly<Record<string, SiteRecord>>;
+export type SitesStore = ReadonlyMap<string, SiteRecord>;
 
 /** A day, in milliseconds. */
 export const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
@@ -59,11 +59,18 @@ function sameDay(first: number, second: number): boolean {
   return new Date(first).toDateString() === new Date(second).toDateString();
 }
 
-/** The store with one page's final check written in. */
-export function recordCheck(store: SitesStore, check: PageCheck, now: number): SitesStore {
+/**
+ * What to keep about a site after a page's final check, or undefined when there is nothing to write
+ * down: a check that found no record says nothing about the site, so what is kept stays as it was.
+ */
+export function recordCheck(
+  previous: SiteRecord | undefined,
+  site: string,
+  check: Pick<PageCheck, "findings" | "declaresSupport">,
+  now: number,
+): SiteRecord | undefined {
   const verdict = verdictFrom(check.findings);
-  const previous = store[check.site];
-  if (verdict === "no-record" && previous === undefined) return store;
+  if (verdict === "no-record") return undefined;
   let receipts = previous?.receipts ?? [];
   let fixedAt = previous?.fixedAt;
   if (verdict === "didnt-listen") {
@@ -82,8 +89,8 @@ export function recordCheck(store: SitesStore, check: PageCheck, now: number): S
   } else if (verdict === "listened" && receipts.length > 0 && fixedAt === undefined) {
     fixedAt = now;
   }
-  const record: SiteRecord = {
-    site: check.site,
+  return {
+    site,
     verdict,
     findings: check.findings,
     firstChecked: previous?.firstChecked ?? now,
@@ -92,22 +99,19 @@ export function recordCheck(store: SitesStore, check: PageCheck, now: number): S
     receipts,
     ...(fixedAt === undefined ? {} : { fixedAt }),
   };
-  return { ...store, [check.site]: record };
 }
 
-/** The store without sites last checked more than `keepDays` ago, and at most `MOST_SITES`. */
-export function pruneSites(store: SitesStore, now: number, keepDays: number): SitesStore {
+/** The sites to forget: those last checked more than `keepDays` ago, and any past `MOST_SITES`. */
+export function sitesToForget(store: SitesStore, now: number, keepDays: number): string[] {
   const oldestKept = now - keepDays * DAY_MILLISECONDS;
-  const kept = Object.values(store)
-    .filter((record) => record.lastChecked >= oldestKept)
-    .sort((first, second) => second.lastChecked - first.lastChecked)
-    .slice(0, MOST_SITES);
-  return Object.fromEntries(kept.map((record) => [record.site, record]));
+  return sitesNewestFirst(store)
+    .filter((record, index) => index >= MOST_SITES || record.lastChecked < oldestKept)
+    .map((record) => record.site);
 }
 
 /** The sites, newest check first. */
 export function sitesNewestFirst(store: SitesStore): SiteRecord[] {
-  return Object.values(store).sort((first, second) => second.lastChecked - first.lastChecked);
+  return [...store.values()].sort((first, second) => second.lastChecked - first.lastChecked);
 }
 
 /** How many kept sites have each verdict. */
@@ -119,12 +123,12 @@ export function countByVerdict(store: SitesStore): Record<Verdict, number> {
     "not-applicable": 0,
     "no-record": 0,
   };
-  for (const record of Object.values(store)) counts[record.verdict] += 1;
+  for (const record of [...store.values()]) counts[record.verdict] += 1;
   return counts;
 }
 
 /** Whether a value read from storage looks like a site record. */
-function isSiteRecord(value: unknown): value is SiteRecord {
+export function isSiteRecord(value: unknown): value is SiteRecord {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return (
@@ -134,15 +138,5 @@ function isSiteRecord(value: unknown): value is SiteRecord {
     Array.isArray(record.receipts) &&
     typeof record.lastChecked === "number" &&
     typeof record.firstChecked === "number"
-  );
-}
-
-/** The store from whatever was in storage, dropping anything that isn't a site record. */
-export function sitesFrom(stored: unknown): SitesStore {
-  if (typeof stored !== "object" || stored === null) return {};
-  return Object.fromEntries(
-    Object.entries(stored as Record<string, unknown>).filter(
-      (entry): entry is [string, SiteRecord] => isSiteRecord(entry[1]),
-    ),
   );
 }

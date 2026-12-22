@@ -18,20 +18,20 @@
         <legend>The signal</legend>
         <label class="choice"><input type="checkbox" id="send-signal" /> <span>Tell every site not to sell or share my data</span></label>
         <p class="muted">
-          Turn this off if Chrome already sends the signal for you (Settings, Privacy and security).
+          You can turn this off if your browser already sends the signal.
           Opt-Out Receipts keeps checking either way.
         </p>
       </fieldset>
 
       <fieldset>
-        <legend>Paused sites</legend>
-        <p class="muted">No signal is sent to these sites and nothing is checked there. Pause a site from the toolbar button.</p>
+        <legend>Sites it’s off for</legend>
+        <p class="muted">No signal is sent to these sites and nothing is checked there. The toolbar button can turn a site off too.</p>
         <ul id="paused" class="site-list"></ul>
         <p id="no-paused" class="muted">None.</p>
         <div class="actions">
-          <label class="visually-hidden" for="add-paused">Site to pause</label>
+          <label class="visually-hidden" for="add-paused">Site to turn off for</label>
           <input type="text" id="add-paused" placeholder="example.com" autocomplete="off" />
-          <button type="button" id="add-paused-button" class="button">Pause this site</button>
+          <button type="button" id="add-paused-button" class="button">Turn off</button>
         </div>
       </fieldset>
 
@@ -48,12 +48,12 @@
           <option value="90">90 days</option>
           <option value="365">a year</option>
         </select>
-        <p class="muted">Counted from the last time the site was checked. Receipts stay on this computer and are never synced.</p>
+        <p class="muted">Counted from the last time the site was checked. Receipts stay in your browser and are never synced.</p>
         <div class="actions">
           <button type="button" id="delete-all" class="button danger">Delete all receipts</button>
         </div>
       </fieldset>
-      <p id="saved" class="muted" role="status"></p>
+      <p id="saved" class="sticky-bar muted" role="status"></p>
     </main>
     <script src="options.js"></script>
   </body>

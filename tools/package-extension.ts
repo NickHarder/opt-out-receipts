@@ -17,5 +17,8 @@ const manifest = JSON.parse(
 ) as { version: string };
 const zipPath = join(REPOSITORY_ROOT, `opt-out-receipts-${manifest.version}.zip`);
 rmSync(zipPath, { force: true });
-execFileSync("zip", ["-r", "-X", zipPath, "."], { cwd: BUILT_EXTENSION_FOLDER, stdio: "inherit" });
+execFileSync("zip", ["-r", "-X", "-D", "-9", zipPath, "."], {
+  cwd: BUILT_EXTENSION_FOLDER,
+  stdio: "inherit",
+});
 console.log(`packaged ${zipPath}`);

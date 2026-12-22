@@ -9,7 +9,7 @@
       :root {
         --ground: #f5f1e8;
         --ink: #1f2430;
-        --muted: #5e6270;
+        --muted: #666a76;
         --hairline: #e4ded1;
         --accent: #3b3d98;
         --on-accent: #ffffff;
@@ -36,9 +36,11 @@
         color: var(--ink);
         background: var(--ground);
       }
-      main {
-        display: block;
+      section {
         padding: 12px 16px;
+      }
+      section + section {
+        border-top: 1px solid var(--hairline);
       }
       /* The family's header: the icon and the name, over a hairline. */
       .brand {
@@ -64,7 +66,6 @@
         grid-template-columns: 28px 1fr;
         gap: 2px 10px;
         align-items: start;
-        margin-bottom: 10px;
       }
       .mark {
         grid-row: span 2;
@@ -94,12 +95,38 @@
       #reason {
         color: var(--muted);
       }
+      .switch-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-weight: 600;
+      }
+      .switch-row span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      button[role="switch"] {
+        font: inherit;
+        flex: none;
+        min-width: 4rem;
+        padding: 0.3rem 0.75rem;
+        border-radius: 1rem;
+        border: 1px solid var(--accent);
+        background: transparent;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      button[role="switch"][aria-checked="true"] {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
       .row {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px 12px;
+        gap: 8px 12px;
         align-items: center;
-        margin: 8px 0 4px;
+        margin-top: 10px;
       }
       .button {
         font: inherit;
@@ -107,29 +134,23 @@
         padding: 0.3rem 0.8rem;
         border: 1px solid var(--accent);
         border-radius: 1rem;
-        background: transparent;
-        color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
         cursor: pointer;
         text-decoration: none;
       }
-      .button.primary {
-        background: var(--accent);
-        color: var(--on-accent);
-      }
+      button[role="switch"]:focus-visible,
       .button:focus-visible,
       a:focus-visible {
         outline: 3px solid var(--ink);
         outline-offset: 2px;
       }
-      #signal {
-        color: var(--muted);
-        padding-top: 8px;
-        margin-top: 8px;
-        border-top: 1px solid var(--hairline);
-      }
-      #tally a {
+      #all-receipts {
         color: var(--accent);
         font-weight: 600;
+      }
+      #signal-note {
+        color: var(--muted);
       }
       /* The family's foot: quiet links over a hairline, the same order in every popup. */
       footer {
@@ -143,7 +164,7 @@
       footer a {
         color: var(--muted);
       }
-      [hidden] {
+      body [hidden] {
         display: none;
       }
     </style>
@@ -154,17 +175,31 @@
       <h1>Opt-Out Receipts</h1>
     </header>
     <main>
-      <div id="verdict" class="verdict" data-verdict="none" role="status">
-        <span id="mark" class="mark" aria-hidden="true">…</span>
-        <p id="headline">Checking this site</p>
-        <p id="reason">The answer comes a few seconds after the page loads.</p>
-      </div>
-      <div class="row">
-        <a id="see-receipt" class="button primary" href="receipts.html" target="_blank" rel="noopener" hidden>See the receipt</a>
-        <button type="button" id="pause" class="button" hidden>Pause on this site</button>
-      </div>
-      <p id="tally"><a href="receipts.html" target="_blank" rel="noopener">See all receipts</a></p>
-      <p id="signal">Telling every site not to sell or share your data.</p>
+      <section>
+        <div class="switch-row">
+          <span id="signal-label">Tell sites not to sell my data</span>
+          <button type="button" role="switch" aria-checked="true" aria-labelledby="signal-label" id="signal">On</button>
+        </div>
+        <p id="signal-note" hidden></p>
+      </section>
+      <section>
+        <div id="verdict" class="verdict" data-verdict="none" role="status">
+          <span id="mark" class="mark" aria-hidden="true">…</span>
+          <p id="headline">Checking this site</p>
+          <p id="reason">The answer comes ten seconds after the page loads.</p>
+        </div>
+        <div class="row">
+          <a id="see-receipt" class="button" href="receipts.html" target="_blank" rel="noopener" hidden>See the receipt</a>
+          <button type="button" id="reload" class="button" hidden>Reload the page</button>
+          <a id="all-receipts" href="receipts.html" target="_blank" rel="noopener">All receipts</a>
+        </div>
+      </section>
+      <section id="site-section" hidden>
+        <div class="switch-row">
+          <span id="site-label">Use on this site</span>
+          <button type="button" role="switch" aria-checked="true" aria-labelledby="site-label" id="site-switch">On</button>
+        </div>
+      </section>
     </main>
     <footer>
       <a href="options.html" target="_blank" rel="noopener">Settings</a>

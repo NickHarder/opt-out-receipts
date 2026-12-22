@@ -2,6 +2,7 @@
  * Opt-Out Receipts' settings, as stored, and how to read them safely from storage. Pure; the
  * functions that read and write `chrome.storage` are in `src/storage.ts`.
  */
+import { siteFromHostname } from "./receipts.ts";
 
 /** How long a site is kept after its last check, in days: the choices on the settings page. */
 export const KEEP_DAYS_CHOICES = [30, 90, 365] as const;
@@ -35,9 +36,21 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The most sites that can be paused. */
 const MOST_PAUSED_SITES = 500;
 
-/** Whether a string is a plausible host name to pause. */
+/** Whether a string is a host name, as `siteFromHostname` writes it, so it can be paused. */
 export function isSiteName(value: string): boolean {
-  return /^(?=.{1,253}$)([a-z0-9-]+\.)+[a-z0-9-]+$/.test(value) || value === "localhost";
+  return /^(?=.{1,253}$)([a-z0-9_-]+\.)*[a-z0-9_-]+$|^\[[0-9a-f:.]+\]$/.test(value);
+}
+
+/** The site in what a person typed, a name or an address, or undefined if there is none. */
+export function siteFromTyped(typed: string): string | undefined {
+  const text = typed.trim();
+  try {
+    const address = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);
+    const site = siteFromHostname(address.hostname);
+    return isSiteName(site) && /[.:]|^localhost$/.test(site) ? site : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Settings from whatever was stored, each field checked, defaults for the rest. */

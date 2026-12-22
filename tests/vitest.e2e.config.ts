@@ -1,5 +1,5 @@
 /**
- * vitest's settings for the end-to-end test alone (`npm run e2e`): the built extension in Chromium,
+ * vitest's settings for the end-to-end tests alone (`npm run e2e`): the built extension in Chromium,
  * with the time a browser needs to start.
  */
 import { defineConfig } from "vitest/config";
@@ -10,6 +10,5 @@ export default defineConfig({
     environment: "node",
     testTimeout: 60_000,
     hookTimeout: 60_000,
-    fileParallelism: false,
   },
 });

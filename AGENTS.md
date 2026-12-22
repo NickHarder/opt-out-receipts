@@ -8,12 +8,12 @@ Read `README.md` first. Before a commit: `npm run typecheck && npm run lint && n
 - Test first under `tests/` with vitest. Never weaken a test to make it pass.
 - `src/core/` is pure: no `chrome`, no DOM, no network. Every rule about what a consent record
   means, what a receipt keeps and what a complaint says lives there and is unit tested.
-- The page is hostile: the page-world script only reads, the content script names the site from
-  its own address, and the service worker names it again from the tab. Pages build DOM with
+- The page is hostile: the page-world script only reads, and the service worker names the site from
+  the address Chrome gives for the page that sent the check, never from what the page says. Pages build DOM with
   `src/page/dom.ts`, never with HTML strings.
 - Nothing about the person leaves the browser: no server, no analytics, no remote code. The only
-  requests the extension makes itself are the signal and one `gpc.json` per page on the site being
-  visited. A new permission needs the owner's say and a line in `docs/store/listing.md`.
+  requests the extension makes itself are the signal and one `gpc.json` from a visited site whose
+  record shows no opt-out. A new permission needs the owner's say and a line in `docs/store/listing.md`.
 - Wording: the extension reports what a site's own record says. It never says a site broke the
   law or sells data, and a choice the person made in a site's banner is never counted against the
   site. `tests/core.test.ts` checks the complaint for accusing words.

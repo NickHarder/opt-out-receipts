@@ -15,7 +15,7 @@ import { type SiteRecord, type SitesStore, sitesNewestFirst } from "./core/recei
 import { makeElement, requiredElement } from "./page/dom.ts";
 import { downloadText } from "./page/download.ts";
 import { shortDate } from "./page/verdict-view.ts";
-import { loadSettings, loadSites, saveSettings } from "./storage.ts";
+import { changeSettings, loadSettings, loadSites } from "./storage.ts";
 
 /** The value of the "another state" choice. */
 const OTHER_STATE = "other";
@@ -31,7 +31,7 @@ const download = requiredElement<HTMLButtonElement>("download");
 const restart = requiredElement<HTMLButtonElement>("restart");
 const status = requiredElement("status");
 
-let sites: SitesStore = {};
+let sites: SitesStore = new Map();
 const picked = new Set<string>();
 let edited = false;
 
@@ -55,18 +55,23 @@ function showStateNote(): void {
       }),
       " and send the draft there.",
     );
+  } else {
+    stateNote.append("Pick your state to see who takes the complaint.");
   }
 }
 
 /** Write the draft again, unless the person has edited it. */
 function redraft(force = false): void {
-  if (edited && !force) return;
   const chosen = pickedSites();
+  copyOpen.disabled = chosen.length === 0 || stateSelect.value === "";
+  download.disabled = chosen.length === 0;
+  if (edited && !force) {
+    status.textContent = "Your edits are kept. To bring in this change, start the draft over.";
+    return;
+  }
   subject.value = chosen.length > 0 ? complaintSubject(chosen) : "";
   body.value = chosen.length > 0 ? draftComplaint(regulatorFor(stateSelect.value), chosen) : "";
   edited = false;
-  copyOpen.disabled = chosen.length === 0 || stateSelect.value === "";
-  download.disabled = chosen.length === 0;
 }
 
 /** The ticks, one per site with a receipt. */
@@ -112,7 +117,7 @@ stateSelect.addEventListener("change", () => {
   showStateNote();
   redraft();
   if (stateSelect.value !== OTHER_STATE) {
-    void loadSettings().then((settings) => saveSettings({ ...settings, state: stateSelect.value }));
+    void changeSettings(() => ({ state: stateSelect.value }));
   }
 });
 body.addEventListener("input", () => {
@@ -131,28 +136,26 @@ download.addEventListener("click", () => {
 });
 copyOpen.addEventListener("click", () => {
   const regulator = regulatorFor(stateSelect.value);
-  const text = `${subject.value}\n\n${body.value}`;
   void navigator.clipboard
-    .writeText(text)
-    .then(() => {
-      status.textContent = regulator
-        ? "Copied. Paste it into the form that just opened."
-        : "Copied. Paste it into your attorney general’s complaint form.";
-    })
-    .catch(() => {
-      status.textContent = "Couldn’t copy. Select the draft and copy it yourself.";
+    .writeText(`${subject.value}\n\n${body.value}`)
+    .then(
+      () => "Copied. Paste it into the complaint form.",
+      () => "Couldn’t copy. Select the draft and copy it yourself.",
+    )
+    .then((message) => {
+      status.textContent = message;
+      window.open(regulator?.address ?? FIND_YOUR_ATTORNEY_GENERAL, "_blank", "noopener");
     });
-  window.open(regulator?.address ?? FIND_YOUR_ATTORNEY_GENERAL, "_blank", "noopener");
 });
 
 void Promise.all([loadSites(), loadSettings()]).then(([stored, settings]) => {
   sites = stored;
   const fromReceipts = new URLSearchParams(location.search).get("sites") ?? "";
   for (const site of fromReceipts.split(",")) {
-    if (sites[site]?.verdict === "didnt-listen") picked.add(site);
+    if (sites.get(site)?.verdict === "didnt-listen") picked.add(site);
   }
   if (picked.size === 0) {
-    for (const record of Object.values(sites)) {
+    for (const record of sites.values()) {
       if (record.verdict === "didnt-listen") picked.add(record.site);
     }
   }
