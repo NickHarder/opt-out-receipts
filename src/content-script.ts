@@ -9,7 +9,8 @@ import { type ConsentToolAnswers, readFindings, verdictFrom } from "./core/conse
 import type { PageCheck } from "./core/types.ts";
 import type { PageCheckMessage } from "./messages.ts";
 import { isCheckRequest } from "./messages.ts";
-import { ANSWERS_EVENT, type AnswersMessage } from "./page-world/check.ts";
+import type { AnswersMessage } from "./page-world/check.ts";
+import { openCheckReceiver } from "./page-world/check-channel.ts";
 
 /** How long the `gpc.json` request may take, in milliseconds. */
 const GPC_JSON_TIMEOUT_MILLISECONDS = 3_000;
@@ -83,24 +84,19 @@ async function takeAnswers({ answers, ...message }: AnswersMessage): Promise<voi
 /** The kinds of check already taken: a page gets one early and one final, however many it sends. */
 const taken = new Set<boolean>();
 
-// Heard first and stopped here, so a page that listens for it can't tell who uses the extension.
-window.addEventListener(
-  ANSWERS_EVENT,
-  (event) => {
-    event.stopImmediatePropagation();
-    const message = messageFrom((event as CustomEvent<unknown>).detail);
-    if (message === undefined || taken.has(message.final) || taken.has(true)) return;
-    taken.add(message.final);
-    void takeAnswers(message);
-  },
-  true,
-);
+openCheckReceiver(document, (detail) => {
+  const message = messageFrom(detail);
+  if (message === undefined || taken.has(message.final) || taken.has(true)) return;
+  taken.add(message.final);
+  void takeAnswers(message);
+});
 
 // Coming back to a page with the Back button: Chrome cleared its badge, so show it again.
 window.addEventListener("pageshow", (event) => {
   if (event.persisted && latest && latest.findings.length > 0) send({ ...latest, final: false });
 });
 
-chrome.runtime.onMessage.addListener((message: unknown, _sender, respond) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+  if (sender.id !== chrome.runtime.id) return;
   if (isCheckRequest(message)) respond(latest ?? "checking");
 });
