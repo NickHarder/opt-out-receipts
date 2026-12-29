@@ -1,15 +1,17 @@
 /**
- * The check, run in the page's own world (where the site's consent tools live): it waits for the
- * page to load, then three and ten seconds later gathers what the consent tools say and hands it to
- * the extension's content script with a DOM event. It reads; it changes nothing on the page.
+ * The check, run in the page's own world (where the site's consent tools live): at `document_start`
+ * it negotiates a private random DOM event channel with the isolated content script, then waits for
+ * the page to load and gathers what the consent tools say three and ten seconds later. It reads; it
+ * changes nothing on the page.
  *
- * The page can see and fake this event. That only changes what the extension says about the page
- * itself: the service worker names the site from the address Chrome gives it, never from the event.
+ * Because the channel name is negotiated before any page script runs and answers stop propagation
+ * immediately, page scripts can neither observe the extension nor forge a check on this channel.
  */
 import type { ConsentToolAnswers } from "../core/consent-records.ts";
+import { openCheckSender } from "./check-channel.ts";
 
-/** The event the content script listens for. */
-export const ANSWERS_EVENT = "opt-out-receipts:answers";
+/** Cached JSON serializer so page scripts cannot hijack serialization after `document_start`. */
+const stringifyJson = JSON.stringify;
 
 /** When the checks run, in milliseconds after the page loaded. The last one is final. */
 export const CHECK_DELAYS_MILLISECONDS = [3_000, 10_000] as const;
@@ -136,20 +138,21 @@ export function browserSendsSignal(pageWindow: Window): boolean {
   return getter.call(pageWindow.navigator) === true;
 }
 
-/** Hand one message to the content script. */
-function dispatch(pageWindow: Window, message: AnswersMessage): void {
+/** Hand one message to the content script over the private check channel. */
+function dispatch(send: (detail: string) => void, message: AnswersMessage): void {
   let detail: string;
   try {
-    detail = JSON.stringify(message);
+    detail = stringifyJson(message);
   } catch {
     // An answer that can't be copied, such as one that contains itself, is no answer.
-    detail = JSON.stringify({ ...message, answers: {} });
+    detail = stringifyJson({ ...message, answers: {} });
   }
-  pageWindow.document.dispatchEvent(new CustomEvent(ANSWERS_EVENT, { detail }));
+  send(detail);
 }
 
 /** Run the checks on this page, once it has loaded. Called at document start. */
 export function startCheck(pageWindow: PageWindow): void {
+  const send = openCheckSender(pageWindow.document);
   // Read now, before any script of the page can change the answer.
   const signalOn =
     (pageWindow.navigator as { globalPrivacyControl?: unknown }).globalPrivacyControl === true;
@@ -167,16 +170,14 @@ export function startCheck(pageWindow: PageWindow): void {
     for (const delay of CHECK_DELAYS_MILLISECONDS) {
       const final = delay === CHECK_DELAYS_MILLISECONDS.at(-1);
       setTimeout(() => {
-        void gatherAnswers(pageWindow).then((answers) =>
-          dispatch(pageWindow, message(answers, final)),
-        );
+        void gatherAnswers(pageWindow).then((answers) => dispatch(send, message(answers, final)));
       }, delay);
     }
   };
   const waitForLoad = (): void => {
     if (!signalOn) {
       // With no signal there is nothing the site could have recorded, so nothing is asked.
-      setTimeout(() => dispatch(pageWindow, message({}, true)), 0);
+      setTimeout(() => dispatch(send, message({}, true)), 0);
       return;
     }
     if (pageWindow.document.readyState === "complete") {
